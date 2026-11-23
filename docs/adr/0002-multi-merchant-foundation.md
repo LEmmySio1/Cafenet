@@ -1,0 +1,3 @@
+# 0002: Stage multi-merchant database foundation
+
+The user requested multi-coffee-shop tables. Add shop identities, scoped memberships, controlled invitations/reviews and versioned public-page publication. Keep platform privileges separate from legacy shop roles. The foundation is staged; it is not a tenant-safe operational rollout. Existing operational records need verified backfill, scoped constraints and API authorization before a second shop can operate. Deployment and migration baseline remain pending because the configured database rejects authentication. See apps/api/src/database/MULTI_MERCHANT.md.

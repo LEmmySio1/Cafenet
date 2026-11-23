@@ -1,0 +1,7 @@
+# 0003: Sign-in and role-based workspaces
+
+The user chose per-shop roles for the authenticated portals. Everyone signs in on one public Sign In page; there is no separate admin or employee site. After sign-in the API returns the account's active shop memberships (OWNER, MANAGER, EMPLOYEE) and whether it is an active platform administrator. The web app shows one workspace layout whose menu is derived from the selected membership, a chooser when there are several workspaces, a status screen for shops that are not ACTIVE, and a platform console for administrators.
+
+`users.role_id` stays for compatibility and is set to EMPLOYEE for new accounts; it grants no workspace access. Routes may declare `authenticated` access, which only proves an active session. Shop-scoped endpoints must check the caller's permission for that shop on the server through requireShopPermission; the permission matrix in auth/shopPermissions.ts is the single source for both server checks and menus (see docs/roles-and-features.md). Menus are presentation only.
+
+First accounts come from an operator command because registration, email verification and invitations are not built. Shops it creates skip review and start ACTIVE. Login failures are limited per email in process memory, which suits a single API process; use a shared store before running several. Human verification is deferred to the public registration endpoint.
