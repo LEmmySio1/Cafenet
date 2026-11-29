@@ -1,5 +1,16 @@
 # Twelve POS (old) vs Coffee Management: what to keep and what to update
 
+## Acceptance scenarios from the original guide
+
+Pages 16–17 of *Twelve POS Role & Feature Guide* supply four scenarios for the planned features. Run each in one shop with a second shop present to verify isolation.
+
+- **Routine sale (Prompts 6–8).** A cashier selects a database-backed variant. Payment, order lines and dated batch deductions commit together. The receipt can be reprinted and the employee who served the order is recorded.
+- **Low stock (Prompts 4, 5, 7 and 10).** Enough stock for the cart permits the sale with a warning. Insufficient usable stock blocks the whole order. Staff can request replenishment. Receiving the delivery creates a new batch with its own expiry.
+- **Spillage or spoilage (Prompt 9).** An employee records the quantity and reason. The batch balance and signed stock movement agree, and the manager can identify the employee and time.
+- **Expired stock (Prompts 7 and 10).** Checkout excludes the expired batch even before the scheduled job runs. Repeating the job writes off that batch once while fresh batches of the same ingredient remain available.
+
+The old guide's Orders & Attendance screen attributes sales to employees (p. 8). CafeNet needs separate clock records to establish hours worked (Prompt 12). Purchase orders, expenses, shift reconciliation and saved reports appear in the [role matrix](roles-and-features.md) but have no dedicated implementation step in the current [build plan](codex-build-prompts.md).
+
 Nov 25, 2026 · Lemuel Sio
 
 ## Context

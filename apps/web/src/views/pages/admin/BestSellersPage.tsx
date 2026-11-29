@@ -1,9 +1,6 @@
-export default function BestSellersPage() {
-  return (
-    <section>
-      <h1>Best Sellers &amp; Trends</h1>
-      <p>This feature is not available yet.</p>
-    </section>
-  )
-}
+import type { Membership } from '../../../models/auth'
+import ReportPage from '../shared/ReportPage'
 
+export default function BestSellersPage({ membership }: { membership?: Membership }) {
+  return <ReportPage membership={membership} kind="best-sellers" title="Best Sellers & Trends" />
+}

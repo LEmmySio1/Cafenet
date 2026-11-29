@@ -1,9 +1,6 @@
-export default function AuditLogsPage() {
-  return (
-    <section>
-      <h1>Audit Logs</h1>
-      <p>This feature is not available yet.</p>
-    </section>
-  )
-}
+import type { Membership } from '../../../models/auth'
+import ReportPage from '../shared/ReportPage'
 
+export default function AuditLogsPage({ membership }: { membership?: Membership }) {
+  return <ReportPage membership={membership} kind="audit" title="Audit Logs" />
+}

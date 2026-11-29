@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/database/migrate.ts",
     "test": "tsx --test src/foundation.test.ts",
+    "test:integration": "tsx --test --test-concurrency=4 src/*.integration.test.ts",
     "db:check": "tsx src/database/check.ts",
     "account:create": "tsx src/database/create-account.ts"
   },

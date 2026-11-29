@@ -1,52 +1,46 @@
 import { useEffect, useState } from 'react'
-import { shopRoleLabels, type Account } from '../models/auth'
+import { shopRoleLabels, type Account, type Profile } from '../models/auth'
 import WorkspaceLayout from '../views/layouts/WorkspaceLayout'
-import ChooseWorkspacePage, { type WorkspaceChoice } from '../views/pages/shared/ChooseWorkspacePage'
-import ShopStatusPage from '../views/pages/shared/ShopStatusPage'
-import { accountRoutes, allowedRoutes, platformRoutes, shopRoutes } from './workspaceNavigation'
+import useShopNotifications from './useShopNotifications'
+import { accountRoutes, allowedRoutes, shopRoutes } from './workspaceNavigation'
 
-const readSlug = () => window.location.hash.replace(/^#\/app\/?/, '') || 'dashboard'
+const readSlug = () => /^#\/app\/([a-z-]+)$/.exec(window.location.hash)?.[1] ?? 'dashboard'
 
-type Props = { account: Account; onSignOut: () => void }
+type Props = { account: Account; onSignOut: () => void; onProfileSaved: (profile: Profile) => void }
 
-export default function Workspace({ account, onSignOut }: Props) {
-  const choices = account.memberships.length + (account.isPlatformAdmin ? 1 : 0)
-  const [choice, setChoice] = useState<WorkspaceChoice | null>(() => {
-    if (choices !== 1) return null
-    return account.isPlatformAdmin ? { kind: 'platform' } : { kind: 'shop', membership: account.memberships[0]! }
-  })
+export default function Workspace({ account, onSignOut, onProfileSaved }: Props) {
   const [slug, setSlug] = useState(readSlug)
   useEffect(() => {
     const update = () => setSlug(readSlug())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
-  const choose = (next: WorkspaceChoice | null) => {
-    setChoice(next)
-    window.location.hash = '#/app/dashboard'
-  }
 
-  const membership = choice?.kind === 'shop' ? choice.membership : null
-  const active = !membership || membership.shopStatus === 'ACTIVE'
-  const items = !choice || !active ? [] : membership ? allowedRoutes(shopRoutes, membership.permissions) : platformRoutes
-  const route = [...items, ...accountRoutes].find(item => item.slug === slug)
-  useEffect(() => {
-    document.title = `${!choice ? 'Choose a workspace' : route?.label ?? 'Page not available'} | Coffee Management`
-  }, [choice, route])
+  const membership = account.memberships[0]
+  const active = membership?.shopStatus === 'ACTIVE'
+  const items = active ? allowedRoutes(shopRoutes, membership.permissions) : []
+  const route = [...accountRoutes, ...items].find(item => item.slug === slug)
+  const notifications = useShopNotifications(active && membership.permissions.includes('notifications.view') ? membership.shopId : undefined)
+  const alerts = notifications.data
+  const title = route?.label ?? (active ? 'Page not available' : 'Shop access')
+  useEffect(() => { document.title = `${title} | Coffee Management` }, [title])
 
-  if (!choice) return <main className="workspace-choose"><ChooseWorkspacePage account={account} onChoose={choose} onSignOut={onSignOut} /></main>
   const Page = route?.component
   return <WorkspaceLayout
-    workspaceName={membership ? membership.shopName : 'Platform console'}
-    workspaceDetail={membership ? shopRoleLabels[membership.role] : 'Platform administrator'}
+    workspaceName={membership?.shopName ?? 'Coffee Management'}
+    workspaceDetail={active ? shopRoleLabels[membership.role] : 'Account settings'}
     userName={`${account.user.firstName} ${account.user.lastName}`}
-    items={items}
-    accountItems={accountRoutes}
+    items={items.filter(item => !item.hideFromSidebar && !(item.hideFromSidebarWith && membership?.permissions.includes(item.hideFromSidebarWith)))}
+    accountItems={accountRoutes.filter(item => !item.hideFromSidebar)}
     current={slug}
-    onSwitch={choices > 1 ? () => choose(null) : undefined}
-    onSignOut={onSignOut}>
-    {membership && membership.shopStatus !== 'ACTIVE' && !route
-      ? <ShopStatusPage status={membership.shopStatus} />
-      : Page ? <Page /> : <section><h1>Page not available</h1><p>This page is not part of your workspace.</p><a className="button" href="#/app/dashboard">Go to dashboard</a></section>}
+    onSignOut={onSignOut}
+    alertBanner={alerts && (alerts.criticalCount > 0 || alerts.warningCount > 0) ? <aside className="shop-alert-banner" aria-label="Open stock alerts">
+      <a href="#/app/notifications" className="text-link">{alerts.criticalCount} critical · {alerts.warningCount} warning stock alerts</a>
+    </aside> : undefined}>
+    {Page
+      ? <Page onProfileSaved={onProfileSaved} membership={active ? membership : undefined} currentUserId={account.user.id} notifications={notifications} />
+      : active
+        ? <section><h1>Page not available</h1><p>This page is outside your workspace permissions.</p><a className="button" href="#/app">Go to dashboard</a></section>
+        : <section><h1>Shop access unavailable</h1><p>Ask an owner or manager about access to the shop.</p></section>}
   </WorkspaceLayout>
 }

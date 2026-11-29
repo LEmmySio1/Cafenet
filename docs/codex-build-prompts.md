@@ -1,3 +1,5 @@
+> Historical multi-shop build plan. For current scope and release priorities, see [Single-shop decision](adr/0004-single-shop-scope.md).
+
 # Codex build prompts for Coffee Management (Cafenet-app)
 
 How to use this file:
@@ -191,12 +193,12 @@ Read AGENTS.md, docs/roles-and-features.md, docs/old-system-review.md (rows P6-P
 Build:
 - GET /shops/:shopId/orders with filters (status tabs All/Placed/Preparing/Served/Cancelled, date: today/yesterday/this week/custom, search by cashier or drink) and pagination. Decision D3: employees see today's shop orders plus their own past orders; orders.cancel holders see all.
 - Status changes: PLACED -> PREPARING -> SERVED (orders.prepare). Record served_by and served_at. Write order_status_history every time. Reject invalid transitions.
-- Cancel (orders.cancel, Owner/Manager only): reason required; allowed from PLACED or PREPARING. In ONE transaction restore each ORDER_USAGE quantity to the exact batch it came from (a positive movement linked to the same order item), set CANCELLED, write history. If a completed payment exists, also create a refund for the full amount (refunds.approve) - or refuse the cancel if the user lacks refunds.approve.
+- Cancel (orders.cancel, Owner/Manager only): reason required; allowed from PLACED or PREPARING. For PLACED orders, restore reserved, unused quantities to their original batches. For PREPARING orders, the manager records the quantity confirmed unused and safe to return per original deduction (default zero), with a reason. Consumed, discarded or uncertain quantities stay deducted. Record their disposition in the cancellation history without a second stock deduction. Never restore more than the original deduction or make expired stock available. Commit the disposition, positive compensating movements linked to the original order items and batches, status and history in one transaction. If a completed payment exists, also create a refund for the full amount (refunds.approve) - or refuse the cancel if the user lacks refunds.approve.
 - Decision D2: no editing of orders.
 - No order deletion endpoint.
 - Build OrdersPage: in-progress board with cards (drink, size, qty, notes, cashier, elapsed time), auto-refresh every 30 s plus a Refresh button, highlight orders older than 10 minutes; an order log table with the filters; receipt view. Employees never see Cancel.
 
-Tests: an employee calling the cancel endpoint gets 403; cancelling restores the exact batch quantities; cancelling twice fails; SERVED cannot go back to PLACED. Run all checks and report.
+Tests: an employee calling the cancel endpoint gets 403; cancelling before preparation restores the original batches; partial preparation restores only confirmed unused quantities and never deducts consumed stock twice; cancelling twice fails; SERVED cannot go back to PLACED. Run all checks and report.
 ```
 
 ---
@@ -277,7 +279,7 @@ Read AGENTS.md, docs/roles-and-features.md, docs/old-system-review.md ("New requ
 
 Build:
 - Public owner sign-up: name, email, password (12+), acceptance of Terms and Privacy Policy (store the time and version accepted), and human verification. Use Cloudflare Turnstile with keys from environment variables; if keys are missing in development, verification is skipped only when NODE_ENV is development, and this is logged once at startup.
-- Email verification: store a hashed token with expiry. Email sending is not set up, so in development print the verification link to the API console only; keep one function to replace with real email later. Unverified users can sign in but cannot submit a shop.
+- Email verification: store a hashed token with expiry. Deliver verification links to a local email inbox in development. Configure mail delivery through environment variables. Keep verification tokens and links out of application logs in every environment. Unverified users can sign in but cannot submit a shop.
 - Shop application: create a DRAFT shop (name, slug, description, contact email, phone, address, timezone, currency) with the user as OWNER; edit while DRAFT or CHANGES_REQUESTED; submit -> PENDING_REVIEW.
 - Platform admin (platform_administrators only): application queue, shop detail with review history, approve -> ACTIVE, request changes -> CHANGES_REQUESTED, suspend -> SUSPENDED, reactivate -> ACTIVE. Every decision writes shop_reviews with a required reason and an audit row (shop_id set, platform action).
 - Rate-limit sign-up and verification endpoints per IP and per email.

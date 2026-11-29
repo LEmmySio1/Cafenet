@@ -29,3 +29,6 @@ dist-ssr
 # Local working files for building the specification PDF (not part of the app)
 /tmp/
 /reference-*.png
+
+# Local QA menu image exports (not application fixtures)
+/apps/web/public/drink-images/
