@@ -1,18 +1,38 @@
+@font-face { font-family: 'Inter Tight'; src: url('./assets/inter-tight.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Oxygen Mono'; src: url('./assets/oxygen-mono.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 :root {
-  --ink: #171717;
-  --surface: #ffffff;
-  --muted-surface: #f5f5f5;
-  --border: #e5e5e5;
-  --muted-text: #595959;
-  font-family: Arial, Helvetica, sans-serif;
+  color-scheme: light dark;
+  --paper: light-dark(#f5f5f5, #111111);
+  --ink: light-dark(#171717, #f5f5f5);
+  --accent: light-dark(#303030, #dddddd);
+  --control-border: light-dark(#767676, #919191);
+  --utility-font: 'Oxygen Mono', monospace;
+  --surface: light-dark(#ffffff, #202020);
+  --muted-surface: light-dark(#eeeeee, #2b2b2b);
+  --content-width: 1290px;
+  --hero-width: 1320px;
+  --masthead-width: 1630px;
+  --space-field: 15px;
+  --space-group: 30px;
+  --radius-panel: 12px;
+  --radius-pill: 100px;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --border: light-dark(#d6d6d6, #484848);
+  --muted-text: light-dark(#595959, #bcbcbc);
+  font-family: 'Inter Tight', Arial, sans-serif;
   color: var(--ink);
   background: var(--surface);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
+:root[data-appearance=light] { color-scheme: light; }
+:root[data-appearance=dark] { color-scheme: dark; }
+@media print { :root[data-appearance] { color-scheme: light; } }
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: inherit; }
-button, input { font: inherit; }
-a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 5px; }
-::selection { background: #dedede; color: var(--ink); }
+button, input, select, textarea { font: inherit; }
+:is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
+input, select, textarea { accent-color: var(--accent); }
+::selection { background: var(--ink); color: var(--surface); }
+

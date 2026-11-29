@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
+import { matchesChecksum, migrationChecksum } from './checksums.js'
 import { pool } from './database.js'
 
 // Source SQL is retained in deployments; compiled JS resolves the same source directory.
@@ -10,30 +10,35 @@ try {
   await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`)
-  const files = (await readdir(directory)).filter(name => /^\d+_.*\.sql$/.test(name)).sort()
-  for (const name of files) {
-    const source = await readFile(new URL(name, directory), 'utf8')
-    const checksum = createHash('sha256').update(source).digest('hex')
-    const applied = await client.query<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE name = $1', [name])
-    if (applied.rows[0]) {
-      if (applied.rows[0].checksum !== checksum) throw new Error(`Applied migration was modified: ${name}`)
-      continue
-    }
+  const filenames = (await readdir(directory)).filter(name => /^\d+_.*\.sql$/.test(name)).sort()
+  if (filenames.length === 0) throw new Error('No SQL migrations found')
+  const migrations = new Map(await Promise.all(filenames.map(async name =>
+    [name, await readFile(new URL(name, directory), 'utf8')] as const,
+  )))
+  const applied = await client.query<{ name: string; checksum: string }>('SELECT name, checksum FROM schema_migrations')
+  const appliedNames = new Set<string>()
+  for (const { name, checksum } of applied.rows) {
+    const source = migrations.get(name)
+    if (source === undefined) throw new Error(`Applied migration file is missing: ${name}`)
+    if (!matchesChecksum(source, checksum)) throw new Error(`Applied migration was modified: ${name}`)
+    appliedNames.add(name)
+  }
+  for (const name of filenames.slice(0, appliedNames.size)) {
+    if (!appliedNames.has(name)) throw new Error(`Migration history is missing an earlier migration: ${name}`)
+  }
+  for (const [name, source] of migrations) {
+    if (appliedNames.has(name)) continue
+    const checksum = migrationChecksum(source)
     // Transaction boundaries belong to the runner so the ledger commits atomically.
     const sql = source.replace(/^BEGIN;\s*$/m, '').replace(/^COMMIT;\s*$/m, '')
     await client.query('BEGIN')
-    try {
-      await client.query(sql)
-      await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2)', [name, checksum])
-      await client.query('COMMIT')
-      console.log(`Applied ${name}`)
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    }
+    await client.query(sql)
+    await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2)', [name, checksum])
+    await client.query('COMMIT')
+    console.log(`Applied ${name}`)
   }
 } finally {
-  await client.query('SELECT pg_advisory_unlock(120012)')
-  client.release()
+  // Closing the session releases its advisory lock and rolls back any unfinished migration.
+  client.release(true)
   await pool.end()
 }

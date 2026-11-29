@@ -1,0 +1,2 @@
+# Single-shop scope
+CafeNet serves one configured coffee shop per installation. Staff sign in to that shop directly. Owner, Manager and Employee remain shop roles. Merchant registration, platform review, shop switching and storefront publishing are outside the product scope. Retain existing migration history and shop-scoped constraints to preserve operational records. Daily checkout, order service, receipts, batch inventory, recipes, waste, receiving, alerts and sales reporting are the release priorities.

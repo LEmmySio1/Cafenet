@@ -1,9 +1,6 @@
-export default function ManagerDashboardPage() {
-  return (
-    <section>
-      <h1>Manager Dashboard</h1>
-      <p>This feature is not available yet.</p>
-    </section>
-  )
-}
+import type { Membership } from '../../../models/auth'
+import ReportPage from '../shared/ReportPage'
 
+export default function ManagerDashboardPage({ membership }: { membership?: Membership }) {
+  return <ReportPage membership={membership} kind="dashboard" title="Dashboard" />
+}

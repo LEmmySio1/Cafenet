@@ -1,12 +1,12 @@
 # Web ownership
 
-See [root setup](../../README.md) and [web rules](AGENTS.md).
+CafeNet opens to a landing page with a staff sign-in link. After sign-in, staff enter the shop workspace and its menu shows the permissions returned by the API. A staff invitation is the public exception: open the shared link to join, then sign in to the workspace.
 
-src/views/pages owns feature screens, views/layouts screen shells, and views/components reusable controls. src/services owns browser/API communication and src/models client contracts. Frontend models are not database query models. src/controllers coordinates navigation: PublicPortal.tsx (signed-out pages), Workspace.tsx (signed-in shell) and workspaceNavigation.ts (menus).
+The views folder owns screens and reusable controls. Controllers coordinate workspace navigation. Services call relative `/api` paths through the development or production proxy. Client models describe API responses.
 
-The public portal, sign-in and workspace shell work; workspace pages are placeholders until their features are built. Development uses the Vite /api proxy; production requires an equivalent reverse proxy. Keep authentication transport and API contracts aligned with the backend.
+See the [role matrix](../../docs/roles-and-features.md) for the retained workflows and [web rules](AGENTS.md) for contribution guidance.
 
-The [page directory guide](src/views/pages/README.md) defines public, platform administrator, manager, employee and shared screen ownership. Backend models/services remain organized by business feature, not duplicated by role.
+The dashboard links to daily operations and shows open orders and stock alerts. Sales Overview contains reporting. From Ingredients & Stock, staff can open ingredient history and authorized staff can open stock adjustments. Receive Stock links to Suppliers. My Profile links to Change Password.
 
-The public home portal now provides working hash navigation to Home, About Us, Contact Us, Register and Sign In, with Privacy Policy and Terms of Use linked from the footer. Signing in swaps the public portal for the workspace (controllers/Workspace.tsx): one sidebar layout whose menu comes from the active shop membership role, a chooser for accounts with several shops or platform access, and a status screen for shops that are not active. Menus are defined in controllers/workspaceNavigation.ts and filtered by the permissions /me returns, so the browser keeps no copy of the role rules; they hide pages but the API must still authorize every request. See [public portal](src/views/pages/public/README.md) for its scope and account-service limitations.
 
+Use the Dark mode switch in the upper-right area of the workspace and public pages. CafeNet follows the device theme until you choose a mode. The browser remembers your choice locally.

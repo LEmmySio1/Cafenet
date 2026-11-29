@@ -9,7 +9,7 @@ Feature services must enforce these invariants; documentation and schema alone d
 - Consume earliest-expiring eligible batches first. Expiry dates are mandatory and inclusive through the end of the Asia/Manila calendar day. Never consume expired stock while waiting for a disposal job.
 - Lock affected rows in a consistent order and re-check stock inside the transaction. Prevent negative balances and duplicate receipt, consumption, payment/refund or expiry effects on retries.
 - Preserve actual order prices/names and consumption history when menu recipes change. Never recalculate historical consumption from today's recipe.
-- Cancelling a prepared order does not automatically restore ingredients. Inventory disposition and monetary refunds are separate decisions.
+- Cancellation returns only unused stock safe to return to the original batch. After preparation starts, require an explicit quantity and reason; unknown or consumed quantities stay deducted. Record the disposition once. Inventory disposition and monetary refunds are separate decisions.
 - Reconcile order totals to items using one explicit discount/tax policy. Refunds cannot exceed successfully captured payments; concurrent refunds need transactional checks.
 - Deactivate retained accounts, menu items and suppliers. Do not physically delete financial or stock history through generic CRUD.
 - Audit meaningful changes and actors/reasons; exclude credentials, hashes and tokens. A system write-off is not proof of physical disposal.

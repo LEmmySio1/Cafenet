@@ -1,3 +1,3 @@
 # Navigation controllers
 
-Hash-based navigation: PublicPortal.tsx for signed-out pages, Workspace.tsx for the signed-in shell, and workspaceNavigation.ts for menus filtered by the permissions /me returns. React views own presentation; API calls belong in services. See [web ownership](../../README.md).
+App mounts sign-in or invitation acceptance for visitors. Workspace.tsx opens the signed-in shop directly and workspaceNavigation.ts filters routes with permissions from /me. Shop notification counts are scoped to the current authorized shop. See [web ownership](../../README.md).
