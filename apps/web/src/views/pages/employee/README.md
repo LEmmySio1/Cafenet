@@ -4,7 +4,7 @@ Cashier/barista workspace screens belong here: POS, serving orders, own attendan
 
 ## Page files
 
-These are starter components only; navigation, data loading and actions are not connected.
+My Restock Requests lets staff request ingredients and see their own request history. My Attendance supports clock-in, clock-out and personal history. My Schedule lists upcoming assigned shifts. The dashboard shows open orders, personal order count and open alerts.
 
 - [EmployeeDashboardPage.tsx](EmployeeDashboardPage.tsx): Employee Dashboard
 - [MyAttendancePage.tsx](MyAttendancePage.tsx): My Attendance

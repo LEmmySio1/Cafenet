@@ -1,9 +1,6 @@
-export default function SalesOverviewPage() {
-  return (
-    <section>
-      <h1>Sales Overview</h1>
-      <p>This feature is not available yet.</p>
-    </section>
-  )
-}
+import type { Membership } from '../../../models/auth'
+import ReportPage from '../shared/ReportPage'
 
+export default function SalesOverviewPage({ membership }: { membership?: Membership }) {
+  return <><ReportPage membership={membership} kind="sales" title="Sales Overview" /><p><a className="button button-secondary" href="#/app/best-sellers">View best sellers by quantity or sales</a></p></>
+}

@@ -1,19 +1,5 @@
 # Manager pages
 
-Management screens belong here: restocking, menu/recipe management, finance, workforce administration and audit review when implemented. Shop OWNER and MANAGER reach them through permissions; managers cannot promote themselves or change owners. See the [page organization](../README.md).
+Owner and manager pages cover inventory control, suppliers, restock receiving and request review, menu and recipe editing, sales overview, best sellers, staff memberships and invitations, attendance corrections, schedules and audit history. An owner can update the shop’s settings.
 
-## Page files
-
-These are starter components only; navigation, data loading and actions are not connected.
-
-- [AuditLogsPage.tsx](AuditLogsPage.tsx): Audit Logs
-- [BestSellersPage.tsx](BestSellersPage.tsx): Best Sellers & Trends
-- [DrinksRecipesPage.tsx](DrinksRecipesPage.tsx): Drinks & Recipes
-- [EmployeeAccountsPage.tsx](EmployeeAccountsPage.tsx): Employee Accounts
-- [ManagerDashboardPage.tsx](ManagerDashboardPage.tsx): Manager Dashboard
-- [RestockHistoryPage.tsx](RestockHistoryPage.tsx): Restock History
-- [RestockRequestsPage.tsx](RestockRequestsPage.tsx): Restock Requests
-- [SalesOverviewPage.tsx](SalesOverviewPage.tsx): Sales Overview
-- [StaffAttendancePage.tsx](StaffAttendancePage.tsx): Staff Attendance
-- [StaffSchedulesPage.tsx](StaffSchedulesPage.tsx): Staff Schedules
-- [SuppliersPage.tsx](SuppliersPage.tsx): Suppliers
+Permissions come from the signed-in membership and are enforced by the API. See the [role matrix](../../../../../../docs/roles-and-features.md).
