@@ -4,8 +4,9 @@ import type { MenuVariant, ShopMenu } from '../../../models/menu'
 import { paymentMethods, type PaymentMethod, type PlacedOrder } from '../../../models/orders'
 import { ApiError } from '../../../services/api'
 import { getMenu } from '../../../services/menu'
-import { placeOrder } from '../../../services/orders'
+import { placeOrder, recoverCheckout } from '../../../services/orders'
 import OrderReceipt from '../../components/OrderReceipt'
+import usePendingOperation from '../../components/usePendingOperation'
 
 type CartLine = { variant: MenuVariant; drinkName: string; quantity: number; notes: string }
 
@@ -19,7 +20,7 @@ function decimal(cents: bigint): string {
   return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`
 }
 
-export default function POSPage({ membership }: { membership?: Membership }) {
+export default function POSPage({ membership, currentUserId }: { membership?: Membership; currentUserId?: string }) {
   const shopId = membership?.permissions.includes('pos.use') ? membership.shopId : undefined
   const [menu, setMenu] = useState<ShopMenu | null>(null)
   const [menuError, setMenuError] = useState('')
@@ -28,13 +29,15 @@ export default function POSPage({ membership }: { membership?: Membership }) {
   const [category, setCategory] = useState<string | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [discount, setDiscount] = useState('')
+  const [discountReason, setDiscountReason] = useState('')
+  const canDiscount = membership?.permissions.includes('orders.discount')
   const [method, setMethod] = useState<PaymentMethod>('CASH')
   const [tendered, setTendered] = useState('')
   const [reference, setReference] = useState('')
   const [order, setOrder] = useState<PlacedOrder | null>(null)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const retry = useRef<{ signature: string; key: string } | null>(null)
+  const checkout = usePendingOperation('checkout', shopId, currentUserId)
   const request = useRef<AbortController | null>(null)
   const menuSearch = useRef<HTMLInputElement>(null)
   const menuHeading = useRef<HTMLHeadingElement>(null)
@@ -68,7 +71,7 @@ export default function POSPage({ membership }: { membership?: Membership }) {
   const drinks = menu?.drinks.filter(drink => (!category || drink.category === category) &&
     [drink.name, drink.category, drink.description ?? ''].some(text => text.toLowerCase().includes(query.trim().toLowerCase()))) ?? []
   const subtotal = cart.reduce((sum, line) => sum + (toCents(line.variant.sellingPrice) ?? 0n) * BigInt(line.quantity), 0n)
-  const discountCents = discount ? toCents(discount) : 0n
+  const discountCents = canDiscount && discount ? toCents(discount) : 0n
   const total = discountCents !== null && discountCents <= subtotal ? subtotal - discountCents : null
   const tenderedCents = method === 'CASH' ? toCents(tendered) : total
   const currency = menu?.currency
@@ -80,31 +83,19 @@ export default function POSPage({ membership }: { membership?: Membership }) {
       : [...lines, { variant, drinkName, quantity: 1, notes: '' }]
   })
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!cart.length || request.current) return
-    if (total === null || discountCents === null) { setError('Enter a discount between zero and the subtotal.'); return }
-    if (tenderedCents === null || tenderedCents < total) { setError('Enter an amount tendered that covers the total.'); return }
-    if (method !== 'CASH' && !reference.trim()) { setError('Enter the payment reference number.'); return }
-
+  const confirmCheckout = async (send: (checkoutKey: string, signal: AbortSignal) => Promise<PlacedOrder>) => {
+    if (request.current) return
     const attempt = new AbortController()
     request.current = attempt
     setSubmitting(true)
     setError('')
     try {
-      const body = {
-        lines: cart.map(line => ({ variantId: line.variant.variantId, quantity: line.quantity, notes: line.notes.trim() || undefined })),
-        discountAmount: decimal(discountCents),
-        payment: { method, amountTendered: decimal(tenderedCents), referenceNumber: method === 'CASH' ? undefined : reference.trim() },
-      }
-      const signature = JSON.stringify(body)
-      if (retry.current?.signature !== signature) retry.current = {signature,key:crypto.randomUUID()}
-      const placed = await placeOrder(shopId,{...body,checkoutKey:retry.current.key},attempt.signal)
-      retry.current = null
+      const placed = await checkout.submit(checkoutKey => send(checkoutKey, attempt.signal))
       if (attempt.signal.aborted) return
       setOrder(placed)
       setCart([])
       setDiscount('')
+      setDiscountReason('')
       setTendered('')
       setReference('')
       refresh()
@@ -118,8 +109,34 @@ export default function POSPage({ membership }: { membership?: Membership }) {
     }
   }
 
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!cart.length || request.current) return
+    if (total === null || discountCents === null) { setError('Enter a discount between zero and the subtotal.'); return }
+    if (discountCents > 0n && !discountReason.trim()) { setError('Enter a reason for the discount.'); return }
+    if (tenderedCents === null || tenderedCents < total) { setError('Enter an amount tendered that covers the total.'); return }
+    if (method !== 'CASH' && !reference.trim()) { setError('Enter the payment reference number.'); return }
+
+    const body = {
+      lines: cart.map(line => ({ variantId: line.variant.variantId, quantity: line.quantity, notes: line.notes.trim() || undefined })),
+      discountAmount: decimal(discountCents),
+      discountReason: discountCents > 0n ? discountReason.trim() : undefined,
+      payment: { method, amountTendered: decimal(tenderedCents), referenceNumber: method === 'CASH' ? undefined : reference.trim() },
+    }
+    void confirmCheckout((checkoutKey, signal) => placeOrder(shopId, { ...body, checkoutKey }, signal))
+  }
+
   return <section aria-labelledby="pos-title">
     <h1 id="pos-title">Point of Sale</h1>
+    {checkout.pending && !submitting && <div className="notice">
+      <p>An earlier checkout is unconfirmed. Recover the receipt or check Orders before taking another payment. Retry with the same details if you still need to submit the order.</p>
+      <div className="record-actions">
+        <button type="button" className="button" onClick={() => void confirmCheckout((checkoutKey, signal) => recoverCheckout(shopId, checkoutKey, signal))}>Recover receipt</button>
+        <a className="button button-secondary" href="#/app/orders">Check Orders</a>
+        <button type="button" className="button button-secondary" onClick={checkout.clearAfterReview}>Clear after review</button>
+      </div>
+    </div>}
+    {error && <p className="form-message" role="alert">{error}</p>}
     {order ? <section aria-labelledby="order-receipt-title" className="order-complete">
       <h2 ref={receiptHeading} tabIndex={-1} id="order-receipt-title">Order {order.orderNumber} placed</h2>
       {order.warnings.length > 0 && <ul className="form-message">{order.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
@@ -152,7 +169,6 @@ export default function POSPage({ membership }: { membership?: Membership }) {
       </section>
       <form className="pos-cart" onSubmit={submit} aria-labelledby="pos-cart-title">
         <h2 id="pos-cart-title">Current order</h2>
-        {error && <p className="form-message" role="alert">{error}</p>}
         <fieldset disabled={submitting}>
           {cart.length === 0 ? <p>Add a drink from the menu to start.</p> : <ul className="pos-cart-lines">{cart.map(line => <li key={line.variant.variantId}>
             <strong>{line.drinkName} · {line.variant.name}</strong>
@@ -167,7 +183,8 @@ export default function POSPage({ membership }: { membership?: Membership }) {
               <input id={`pos-note-${line.variant.variantId}`} type="text" maxLength={500} value={line.notes} onChange={event => setCart(lines => lines.map(item => item === line ? { ...item, notes: event.target.value } : item))} />
             </div>
           </li>)}</ul>}
-          <div className="field"><label htmlFor="pos-discount">Discount amount ({currency ?? 'shop currency'})</label><input id="pos-discount" type="number" min="0" step="0.01" value={discount} onChange={event => setDiscount(event.target.value)} /></div>
+          {canDiscount && <div className="field"><label htmlFor="pos-discount">Discount amount ({currency ?? 'shop currency'})</label><input id="pos-discount" type="number" min="0" step="0.01" value={discount} onChange={event => setDiscount(event.target.value)} /></div>}
+          {discountCents !== null && discountCents > 0n && <div className="field"><label htmlFor="pos-discount-reason">Discount reason</label><input id="pos-discount-reason" value={discountReason} onChange={event => setDiscountReason(event.target.value)} maxLength={500} required /></div>}
           <dl className="receipt-totals"><div><dt>Subtotal</dt><dd>{amount(subtotal)}</dd></div><div><dt>Total</dt><dd>{total === null ? '—' : amount(total)}</dd></div></dl>
           <div className="field"><label htmlFor="pos-method">Payment method</label><select id="pos-method" value={method} onChange={event => {
             const value = event.target.value

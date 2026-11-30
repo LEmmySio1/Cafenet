@@ -1,5 +1,5 @@
 export type ReceiveItem = { ingredientId: string; quantityReceived: string; unitCost: string; expiryDate: string; batchCode?: string }
-export type ReceiveRestock = { supplierId?: string; receivedAt: string; referenceNumber?: string; notes?: string; items: ReceiveItem[] }
+export type ReceiveRestock = { operationId: string; supplierId?: string; receivedAt: string; referenceNumber?: string; notes?: string; items: ReceiveItem[] }
 export type RestockItem = { ingredientId: string; ingredientName: string; unitSymbol: string; batchId: string; batchCode: string; quantityReceived: string; unitCost?: string; expiryDate: string }
 export type RestockBatch = RestockItem & { quantityRemaining: string }
 export type Restock = {

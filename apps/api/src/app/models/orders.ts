@@ -6,9 +6,10 @@ export type PaymentMethod = typeof paymentMethods[number]
 export type OrderStatus = 'PLACED' | 'PREPARING' | 'SERVED' | 'CANCELLED'
 export type OrderLineInput = { variantId: string; quantity: number; notes: string | null }
 export type OrderInput = {
-  checkoutKey?: string
+  checkoutKey: string
   lines: OrderLineInput[]
   discountAmount: string
+  discountReason?: string
   payment: { method: PaymentMethod; amountTendered: string; referenceNumber: string | null }
 }
 type SellableVariant = { variantId: string; variantName: string; drinkName: string; sellingPrice: string; isActive: boolean }
@@ -22,6 +23,15 @@ type ReceiptHead = {
   cancellationReason: string | null; cancelledAt: Date | null; refundedAmount: string
 }
 type ReceiptLine = { drinkName: string; variantName: string; quantity: number; unitPrice: string; lineTotal: string; notes: string | null }
+
+export async function findCheckout(shopId: string, userId: string, checkoutKey: string, database: Pick<PoolClient, 'query'> = pool) {
+  const { rows } = await database.query<{ orderId: string; orderNumber: string; checkoutHash: string }>(
+    `SELECT order_id AS "orderId", order_number AS "orderNumber", checkout_hash AS "checkoutHash"
+     FROM orders WHERE shop_id = $1 AND created_by_user_id = $2 AND checkout_key = $3`,
+    [shopId, userId, checkoutKey],
+  )
+  return rows[0] ?? null
+}
 
 export async function lockShopForOrder(client: PoolClient, shopId: string): Promise<void> {
   await client.query('SELECT 1 FROM shops WHERE shop_id = $1 FOR NO KEY UPDATE', [shopId])

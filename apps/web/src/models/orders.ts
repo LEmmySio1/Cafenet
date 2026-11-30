@@ -5,9 +5,10 @@ export type PaymentMethod = keyof typeof paymentMethods
 
 export type OrderLineInput = { variantId: string; quantity: number; notes?: string }
 export type OrderInput = {
-  checkoutKey?: string
+  checkoutKey: string
   lines: OrderLineInput[]
   discountAmount?: string
+  discountReason?: string
   payment: { method: PaymentMethod; amountTendered: string; referenceNumber?: string }
 }
 export type PlacedOrder = { orderId: string; orderNumber: string; warnings: string[] }

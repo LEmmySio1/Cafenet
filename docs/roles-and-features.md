@@ -12,12 +12,14 @@ Status: **Menu page** = a placeholder page is reachable from the workspace menu 
 
 | Feature | Permission | Owner | Manager | Employee | Source | Status |
 |---|---|:-:|:-:|:-:|---|---|
-| Take orders at the POS: sizes, notes, discounts, cash/GCash, receipts | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
+| Take orders at the POS: sizes, notes, cash/GCash, receipts | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
+| Apply a POS discount with a recorded reason | `orders.discount` | ✓ | ✓ | | Shop discount policy | Implemented |
 | Search order history | `orders.view` | ✓ | ✓ | ✓ | Study pp. 20–21 | Implemented |
 | Prepare and mark orders served | `orders.prepare` | ✓ | ✓ | ✓ | Study p. 13 (barista) | Implemented |
 | Cancel orders with a reason | `orders.cancel` | ✓ | ✓ | | Study p. 10; spec cancellation | Implemented |
 | Approve refunds | `refunds.approve` | ✓ | ✓ | | Spec roles | Implemented |
 | Notifications (low stock, expiry, restock) | `notifications.view` | ✓ | ✓ | ✓ | Study p. 47 | Implemented |
+| Confirm physical disposal of expired batches | `inventory.adjust` | ✓ | ✓ | | Shop stock workflow | Implemented |
 | View stock, batches and expiry | `inventory.view` | ✓ | ✓ | ✓ | Study p. 9 | Implemented |
 | Record waste, spillage and spoilage | `inventory.recordWaste` | ✓ | ✓ | ✓ | Study p. 39; spec R-08 | Implemented |
 | Request a restock | `restockRequests.create` | ✓ | ✓ | ✓ | Study p. 15 | Implemented |

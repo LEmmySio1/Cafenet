@@ -5,19 +5,23 @@ import { HttpError } from '../../http/errors.js'
 import { writeAudit } from '../models/audit.js'
 import { lockBatches, lockIngredients, setBatchBalances } from '../models/inventory.js'
 import { addStockMovements, getStockBatch, type WasteType } from '../models/movements.js'
+import { claimStockOperation } from '../models/stockOperations.js'
 import { shopBusinessDate } from '../models/restocks.js'
 
 type Actor = { shopId: string; userId: string }
 
-export async function recordWaste(actor: Actor, ingredientId: string, quantity: string, type: WasteType, reason: string): Promise<void> {
+export async function recordWaste(actor: Actor, ingredientId: string, quantity: string, type: WasteType, reason: string, operationId: string): Promise<void> {
   await withTransaction(async client => {
     await requireShopPermission(actor.userId, actor.shopId, 'inventory.recordWaste', client)
+    const amount = decimalUnits(quantity, 3)
+    if (await claimStockOperation(client, actor.shopId, actor.userId, operationId, 'WASTE',
+      [ingredientId, amount.toString(), type, reason])) return
     const [ingredient] = await lockIngredients(client, actor.shopId, [ingredientId])
     if (!ingredient) throw new HttpError(404, 'Ingredient not found.')
     if (!ingredient.isActive) throw new HttpError(409, 'Choose an active ingredient.')
     const today = await shopBusinessDate(client, actor.shopId)
     const batches = await lockBatches(client, actor.shopId, [ingredientId], today)
-    let remaining = decimalUnits(quantity, 3)
+    let remaining = amount
     const balances = new Map<string, string>()
     const changes = new Map<string, string>()
     for (const batch of batches) {
@@ -36,15 +40,17 @@ export async function recordWaste(actor: Actor, ingredientId: string, quantity: 
   })
 }
 
-export async function adjustStock(actor: Actor, batchId: string, quantityChange: string, reason: string): Promise<void> {
+export async function adjustStock(actor: Actor, batchId: string, quantityChange: string, reason: string, operationId: string): Promise<void> {
   await withTransaction(async client => {
     await requireShopPermission(actor.userId, actor.shopId, 'inventory.adjust', client)
+    const change = decimalUnits(quantityChange, 3)
+    if (await claimStockOperation(client, actor.shopId, actor.userId, operationId, 'ADJUSTMENT',
+      [batchId, change.toString(), reason])) return
     const link = await getStockBatch(client, actor.shopId, batchId)
     if (!link) throw new HttpError(404, 'Batch not found.')
     await lockIngredients(client, actor.shopId, [link.ingredientId])
     const batch = await getStockBatch(client, actor.shopId, batchId, true)
     if (!batch) throw new HttpError(404, 'Batch not found.')
-    const change = decimalUnits(quantityChange, 3)
     const quantity = decimalUnits(batch.quantityRemaining, 3) + change
     if (quantity < 0n || quantity > decimalUnits(batch.quantityReceived, 3)) {
       throw new HttpError(409, 'Adjustment would take stock outside the batch limits.')

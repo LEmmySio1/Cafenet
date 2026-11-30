@@ -5,14 +5,18 @@ import { ApiError } from '../../../services/api'
 import { listIngredients } from '../../../services/inventory'
 import { recordAdjustment, recordWaste } from '../../../services/movements'
 import { listBatches } from '../../../services/restocks'
+import PendingStockNotice from '../../components/PendingStockNotice'
 import RecordDialog from '../../components/RecordDialog'
+import usePendingOperation from '../../components/usePendingOperation'
 import useShopList from '../../components/useShopList'
 
-export default function AdjustmentsWastePage({ membership }: { membership?: Membership }) {
+export default function AdjustmentsWastePage({ membership, currentUserId }: { membership?: Membership; currentUserId?: string }) {
   const canWaste = membership?.permissions.includes('inventory.recordWaste') ?? false
   const canAdjust = membership?.permissions.includes('inventory.adjust') ?? false
   const shopId = canWaste || canAdjust ? membership?.shopId : undefined
   const { records, error, retry } = useShopList(shopId, listIngredients)
+  const adjustment = usePendingOperation('adjustment', canAdjust ? shopId : undefined, currentUserId)
+  const waste = usePendingOperation('waste', shopId, currentUserId)
   const [mode, setMode] = useState<'waste' | 'adjustment' | null>(null)
   const [ingredientId, setIngredientId] = useState('')
   const [batch, setBatch] = useState<string | null>(null)
@@ -49,6 +53,12 @@ export default function AdjustmentsWastePage({ membership }: { membership?: Memb
   return <section aria-labelledby="adjustments-title">
     <h1 id="adjustments-title">{canAdjust ? 'Adjustments & Waste' : 'Record waste'}</h1>
     <p>{canAdjust ? 'Record waste or correct the remaining stock in a specific batch.' : 'Record the ingredients lost to spillage or spoilage.'}</p>
+    {canWaste && waste.pending && !mode && <PendingStockNotice entry="waste entry" onClear={waste.clearAfterReview}>
+      <a className="button button-secondary" href="#/app/ingredient-logs">Check Ingredient Logs</a>
+    </PendingStockNotice>}
+    {canAdjust && adjustment.pending && !mode && <PendingStockNotice entry="batch adjustment" onClear={adjustment.clearAfterReview}>
+      <a className="button button-secondary" href="#/app/ingredient-logs">Check Ingredient Logs</a>
+    </PendingStockNotice>}
     {notice && <p role="status" className="form-message">{notice}</p>}
     {error && <><p role="alert" className="form-message">{error}</p><button type="button" className="button button-secondary" onClick={retry}>Try again</button></>}
     {!records && !error && <p role="status">Loading ingredients…</p>}
@@ -63,10 +73,18 @@ export default function AdjustmentsWastePage({ membership }: { membership?: Memb
         const quantity = String(fields.get('quantity') ?? '')
         const reason = String(fields.get('reason') ?? '').trim()
         if (!reason) throw new Error('Enter a reason for this change.')
-        if (mode === 'waste') await recordWaste(shopId, { ingredientId, quantity, type: fields.get('type') === 'SPOILAGE' ? 'SPOILAGE' : 'SPILLAGE', reason }, signal)
-        else if (batch) {
+        if (mode === 'waste') {
+          try {
+            await waste.submit(operationId => recordWaste(shopId, { operationId, ingredientId, quantity, type: fields.get('type') === 'SPOILAGE' ? 'SPOILAGE' : 'SPILLAGE', reason }, signal))
+          } catch (error) {
+            if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+              throw new Error('Waste could not be confirmed. Retry with the same details or check Ingredient History.')
+            }
+            throw error
+          }
+        } else if (batch) {
           if (!/[1-9]/.test(quantity)) throw new Error('Enter an adjustment above or below zero.')
-          await recordAdjustment(shopId, { batchId: batch, quantityChange: quantity, reason }, signal)
+          await adjustment.submit(operationId => recordAdjustment(shopId, { operationId, batchId: batch, quantityChange: quantity, reason }, signal))
         }
         if (!signal.aborted) setNotice(mode === 'waste' ? 'Waste recorded.' : 'Batch adjustment recorded.')
       }}>

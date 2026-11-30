@@ -7,7 +7,7 @@ import { readJson, sendJson } from '../../http/json.js'
 import { movementTypes, readIngredientLog } from '../models/movements.js'
 import { adjustStock, recordWaste } from '../services/movements.js'
 import { readFields } from './accountInput.js'
-import { readDate, readDecimal, readPage, readText } from './validation.js'
+import { readDate, readDecimal, readOperationId, readPage, readText } from './validation.js'
 
 type Params = Readonly<Record<string, string>>
 
@@ -20,22 +20,22 @@ function positiveQuantity(value: unknown): string {
 export async function postWaste(request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {
   if (!principal) throw new HttpError(401, 'Authentication required')
   const shopId = await requireRouteShop(principal.userId, params, 'inventory.recordWaste')
-  const { ingredientId, quantity, type, reason } = readFields(await readJson(request), ['ingredientId', 'quantity', 'type', 'reason'])
+  const { ingredientId, quantity, type, reason, operationId } = readFields(await readJson(request), ['ingredientId', 'quantity', 'type', 'reason', 'operationId'])
   if (typeof ingredientId !== 'string' || !isDatabaseId(ingredientId)) throw new HttpError(400, 'Choose an ingredient.')
   if (type !== 'SPILLAGE' && type !== 'SPOILAGE') throw new HttpError(400, 'Choose spillage or spoilage.')
-  await recordWaste({ shopId, userId: principal.userId }, ingredientId, positiveQuantity(quantity), type, readText(reason, 'Reason', 2000))
+  await recordWaste({ shopId, userId: principal.userId }, ingredientId, positiveQuantity(quantity), type, readText(reason, 'Reason', 2000), readOperationId(operationId, 'waste identifier'))
   response.writeHead(204).end()
 }
 
 export async function postAdjustment(request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {
   if (!principal) throw new HttpError(401, 'Authentication required')
   const shopId = await requireRouteShop(principal.userId, params, 'inventory.adjust')
-  const { batchId, quantityChange, reason } = readFields(await readJson(request), ['batchId', 'quantityChange', 'reason'])
+  const { batchId, quantityChange, reason, operationId } = readFields(await readJson(request), ['batchId', 'quantityChange', 'reason', 'operationId'])
   if (typeof batchId !== 'string' || !isDatabaseId(batchId)) throw new HttpError(400, 'Choose a batch.')
   const text = typeof quantityChange === 'number' ? String(quantityChange) : typeof quantityChange === 'string' ? quantityChange.trim() : ''
   const negative = text.startsWith('-')
   const quantity = positiveQuantity(negative ? text.slice(1) : text)
-  await adjustStock({ shopId, userId: principal.userId }, batchId, negative ? '-' + quantity : quantity, readText(reason, 'Reason', 2000))
+  await adjustStock({ shopId, userId: principal.userId }, batchId, negative ? '-' + quantity : quantity, readText(reason, 'Reason', 2000), readOperationId(operationId, 'adjustment identifier'))
   response.writeHead(204).end()
 }
 

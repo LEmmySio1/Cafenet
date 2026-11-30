@@ -29,7 +29,7 @@ import POSPage from '../views/pages/shared/POSPage'
 
 // Menus follow the permissions /me returns for the active membership; they only shape presentation.
 // 'unless' hides a personal page when the user has the management version of it.
-type WorkspaceRoute = { slug: string; label: string; group: string; component: ComponentType<{ onProfileSaved?: (profile: Profile) => void; membership?: Membership; currentUserId?: string; notifications?: ShopNotifications }>; permission?: string; unless?: string; hideFromSidebar?: boolean; hideFromSidebarWith?: string }
+type WorkspaceRoute = { slug: string; label: string; group: string; component: ComponentType<{ onProfileSaved?: (profile: Profile) => void; onShopNameSaved?: (shopId: string, shopName: string) => void; membership?: Membership; currentUserId?: string; notifications?: ShopNotifications }>; permission?: string; unless?: string; hideFromSidebar?: boolean; hideFromSidebarWith?: string }
 
 export function allowedRoutes(routes: readonly WorkspaceRoute[], permissions: readonly string[]): WorkspaceRoute[] {
   return routes.filter(route => !route.permission || (permissions.includes(route.permission) && !(route.unless && permissions.includes(route.unless))))

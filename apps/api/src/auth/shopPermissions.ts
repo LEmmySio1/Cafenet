@@ -16,7 +16,7 @@ const employee = [
 ] as const
 const manager = [
   ...employee,
-  'orders.cancel', 'refunds.approve',
+  'orders.cancel', 'orders.discount', 'refunds.approve',
   'inventory.manage', 'inventory.receive', 'inventory.adjust', 'restockRequests.review', 'suppliers.manage',
   'menu.manage', 'finance.view',
   'staff.manageEmployees', 'attendance.manage', 'schedules.manage', 'audit.view',

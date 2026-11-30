@@ -84,9 +84,11 @@ export default function ReportPage({membership,title,kind,initialFilters}: Props
     </section>
   }
   return <section><h1>{title}</h1>
+    {kind === 'sales' && <p>Net sales reflects paid, served orders after their refunds. Cancelled-order refunds are shown separately by the date the refund was recorded.</p>}
+    {kind === 'best-sellers' && <p>Rankings are by drink size. Gross item sales are measured before order-level discounts and refunds.</p>}
     <form className="record-toolbar workspace-form" onSubmit={apply}><label className="field">From<input name="from" type="date"/></label>
       <label className="field">Through<input name="to" type="date"/></label>
-      {kind==='best-sellers' && <label className="field">Rank by<select name="sort"><option value="quantity">Quantity sold</option><option value="sales">Item sales</option></select></label>}
+      {kind==='best-sellers' && <label className="field">Rank by<select name="sort"><option value="quantity">Quantity sold</option><option value="sales">Gross item sales</option></select></label>}
       {kind==='audit' && <label className="field">Action or person<input name="search" maxLength={150}/></label>}
       <button className="button">Apply filters</button></form>
     {error ? <p role="alert">{error} <button onClick={()=>setRefresh(value=>value+1)}>Retry</button></p> :
