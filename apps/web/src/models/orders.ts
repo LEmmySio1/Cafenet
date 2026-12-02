@@ -42,7 +42,7 @@ export type Receipt = {
   discountAmount: string
   taxAmount: string
   totalAmount: string
-  paymentMethod: PaymentMethod
+  paymentMethod: PaymentMethod | null
   amountTendered: string | null
   changeAmount: string | null
   referenceNumber: string | null

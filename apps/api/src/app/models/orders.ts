@@ -48,9 +48,9 @@ export async function readOrderClock(client: PoolClient, shopId: string): Promis
 
 export async function nextOrderNumber(client: PoolClient, shopId: string, prefix: string): Promise<string> {
   const { rows } = await client.query<{ candidate: string }>(
-    `SELECT (COALESCE(MAX(SPLIT_PART(order_number, '-', 2)::bigint), 0) + 1)::text AS candidate
-     FROM orders WHERE shop_id = $1 AND order_number LIKE $2 || '-%'
-       AND order_number ~ '^[0-9]{8}-[0-9]{1,16}$'`, [shopId, prefix])
+    `SELECT (COALESCE(MAX(CASE WHEN order_number ~ '^[0-9]{8}-[0-9]{1,16}$'
+         THEN SPLIT_PART(order_number, '-', 2)::bigint END), 0) + 1)::text AS candidate
+     FROM orders WHERE shop_id = $1 AND order_number LIKE $2 || '-%'`, [shopId, prefix])
   return `${prefix}-${rows[0]!.candidate.padStart(4, '0')}`
 }
 

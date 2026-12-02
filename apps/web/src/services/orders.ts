@@ -32,3 +32,7 @@ export function recoverCheckout(shopId: string, checkoutKey: string, signal: Abo
 export function getReceipt(shopId: string, orderId: string, signal: AbortSignal) {
   return apiRequest<Receipt>(`${orderDetailPath(shopId, orderId)}/receipt`, { signal })
 }
+
+export function confirmRefund(shopId: string, orderId: string, reference: string, signal: AbortSignal) {
+  return apiRequest<void>(`${orderDetailPath(shopId, orderId)}/refund`, { method: 'POST', body: { reference }, signal })
+}
