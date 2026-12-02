@@ -2,7 +2,7 @@
 
 Date: 2026-12-03. Run by the team lead with headless Chrome, driven over the DevTools protocol by a throwaway script kept outside the repository. No dependency was added.
 
-- **Environment.** A disposable Docker PostgreSQL 18 database (in-memory, deleted when stopped) with migrations 001–025. Shop `CafeNet1` (slug `browser-qa`). App at http://localhost:5173 (Vite dev server), API on port 3999. `apps/api/.env` and `coffee_inventory_qa` were not used.
+- **Environment.** A disposable Docker PostgreSQL 18 database (in-memory, deleted when stopped) with migrations 001–024 plus this branch's refund-cap migration (then numbered 025, now 028; develop's 025–027 were not yet merged). Shop `CafeNet1` (slug `browser-qa`). App at http://localhost:5173 (Vite dev server), API on port 3999. `apps/api/.env` and `coffee_inventory_qa` were not used.
 - **Accounts.** All synthetic: Owner Taylor Santos, Manager Morgan Reyes, Employee Jamie Cruz (`*@cafenet.test`). The Manager and Employee passwords are unique and random. Passwords and invitation links are not in this report, the logs or the screenshots.
 - **Sessions.** Each role used its own browser context: separate cookies, storage and session, like separate profiles.
 - **Expectations.** Taken from `docs/roles-and-features.md` and `shopPermissions.ts` (the source of truth).

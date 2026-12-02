@@ -5,6 +5,7 @@ import { withTransaction } from '../../database/transaction.js'
 import { HttpError } from '../../http/errors.js'
 import { writeAudit } from '../models/audit.js'
 import { lockIngredients, lockSupplier } from '../models/inventory.js'
+import { attachRestockToOperation, claimStockOperation } from '../models/stockOperations.js'
 import { createShopNotification } from '../models/notifications.js'
 import {
   insertRestock, insertRestockBatch, insertRestockRequest, lockRestockRequest, readRestockRequests,
@@ -21,10 +22,15 @@ async function requireActiveIngredients(client: PoolClient, shopId: string, item
   if (ingredients.some(ingredient => !ingredient.isActive)) throw new HttpError(409, 'Choose active ingredients.')
 }
 
-export async function receiveRestock(actor: Actor, input: RestockInput) {
+export async function receiveRestock(actor: Actor, { operationId, ...input }: RestockInput & { operationId: string }) {
   return withTransaction(async client => {
     const { shopId, userId } = actor
     await requireShopPermission(userId, shopId, 'inventory.receive', client)
+    const replay = await claimStockOperation(client, shopId, userId, operationId, 'RESTOCK', input)
+    if (replay) {
+      if (!replay.restock_id) throw new Error('Saved delivery has no linked restock')
+      return (await readRestocks(shopId, replay.restock_id, client))[0]!
+    }
     if (input.supplierId) {
       const supplier = await lockSupplier(client, shopId, input.supplierId)
       if (!supplier) throw new HttpError(404, 'Supplier not found.')
@@ -34,6 +40,7 @@ export async function receiveRestock(actor: Actor, input: RestockInput) {
     const today = await shopBusinessDate(client, shopId)
     if (input.items.some(item => item.expiryDate < today)) throw new HttpError(400, 'An expiry date cannot be in the past.')
     const restockId = await insertRestock(client, shopId, userId, input)
+    await attachRestockToOperation(client, shopId, userId, operationId, restockId)
     for (const item of input.items) await insertRestockBatch(client, shopId, userId, restockId, item, item.batchCode ?? randomUUID())
     const restock = (await readRestocks(shopId, restockId, client))[0]!
     await createShopNotification(client, shopId, 'notifications.view', {

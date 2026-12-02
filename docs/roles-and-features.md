@@ -12,12 +12,14 @@ Status: **Menu page** = a placeholder page is reachable from the workspace menu 
 
 | Feature | Permission | Owner | Manager | Employee | Source | Status |
 |---|---|:-:|:-:|:-:|---|---|
-| Take orders at the POS: sizes, notes, discounts, cash/GCash, receipts; POS menu and the dashboard overview | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
+| Take orders at the POS: sizes, notes, cash/GCash, receipts; POS menu and the dashboard overview | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
+| Apply a POS discount with a recorded reason | `orders.discount` | ✓ | ✓ | | Shop discount policy | Implemented |
 | Search order history and open receipts (employees see their own orders and today's orders; owners and managers see all) | `orders.view` | ✓ | ✓ | ✓ | Study pp. 20–21 | Implemented |
 | Prepare and mark orders served | `orders.prepare` | ✓ | ✓ | ✓ | Study p. 13 (barista) | Implemented |
 | Cancel orders with a reason | `orders.cancel` | ✓ | ✓ | | Study p. 10; spec cancellation | Implemented |
 | Approve refunds | `refunds.approve` | ✓ | ✓ | | Spec roles | Implemented |
 | Notifications (low stock, expiry, restock) | `notifications.view` | ✓ | ✓ | ✓ | Study p. 47 | Implemented |
+| Confirm physical disposal of expired batches | `inventory.adjust` | ✓ | ✓ | | Shop stock workflow | Implemented |
 | View stock, batches, expiry and the ingredient log (unit costs hidden without `inventory.manage`) | `inventory.view` | ✓ | ✓ | ✓ | Study p. 9 | Implemented |
 | Record waste, spillage and spoilage | `inventory.recordWaste` | ✓ | ✓ | ✓ | Study p. 39; spec R-08 | Implemented |
 | Request a restock | `restockRequests.create` | ✓ | ✓ | ✓ | Study p. 15 | Implemented |
@@ -46,7 +48,7 @@ Every shop-scoped handler calls `requireShopPermission` (directly or through `re
 
 | Routes (under `/shops/:shopId`) | Permission |
 |---|---|
-| `GET /menu`, `POST /orders`, `GET /reports/dashboard` | `pos.use` |
+| `GET /menu`, `POST /orders`, `GET /orders/checkouts/:checkoutKey`, `GET /reports/dashboard` | `pos.use`; a discount on `POST /orders` also needs `orders.discount` (checked in the service) |
 | `GET /orders`, `GET /orders/:id/receipt` | `orders.view` |
 | `PATCH /orders/:id/status` | `orders.prepare` |
 | `GET /orders/:id/cancellation`, `POST /orders/:id/cancel` | `orders.cancel` |
@@ -61,6 +63,7 @@ Every shop-scoped handler calls `requireShopPermission` (directly or through `re
 | `GET/POST/PATCH/DELETE /suppliers` | `suppliers.manage` |
 | `/drinks`, variants and recipe writes | `menu.manage` |
 | `GET /notifications`, `PATCH /notifications/:id/read` | `notifications.view` |
+| `PATCH /notifications/:id/disposal` | `inventory.adjust` |
 | `GET /reports/sales`, `GET /reports/best-sellers` | `finance.view` |
 | `GET /reports/audit` | `audit.view` |
 | `/members`, `/invitations` | `staff.manageEmployees`; inviting, listing or changing managers also needs `staff.manageManagers` |
@@ -71,7 +74,7 @@ Every shop-scoped handler calls `requireShopPermission` (directly or through `re
 | `/workforce/schedules`, `assign-shift` | `schedules.manage` |
 | `/workforce/my-schedule` | `schedule.own` |
 
-Outside the shop scope: `/health`, `/auth/login`, `/invitations/:token` (preview and accept) are public; `/auth/logout`, `/me`, `/me/profile`, `/me/password` and `/units` need only a session and act on the caller's own account or on shared reference data.
+Outside the shop scope: `/health`, `/ready`, `/auth/login`, `/invitations/:token` (preview and accept) are public; `/auth/logout`, `/me`, `/me/profile`, `/me/password` and `/units` need only a session and act on the caller's own account or on shared reference data.
 
 ## Manual staff checks
 

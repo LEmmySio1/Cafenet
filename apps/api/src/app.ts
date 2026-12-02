@@ -24,10 +24,11 @@ export function createApp(routeList: readonly Route[] = routes, identify = authe
     response.setHeader('x-request-id', requestId)
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('cache-control', 'no-store')
+    let route: Route | undefined
     try {
       const path = new URL(request.url ?? '/', 'http://localhost').pathname
       let params: Record<string, string> | null = null
-      const route = routeList.find(item => item.method === request.method && (params = matchPath(item.path, path)) !== null)
+      route = routeList.find(item => item.method === request.method && (params = matchPath(item.path, path)) !== null)
       if (!route) throw new HttpError(404, 'Not found')
       const principal = route.access === 'public' ? null : await identify(request.headers.authorization)
       if (route.access !== 'public') {
@@ -42,9 +43,9 @@ export function createApp(routeList: readonly Route[] = routes, identify = authe
         sendJson(response, error.status, { message: error.message, requestId })
       }
       else {
-        // Log only the error class and database code, never messages that may carry request data.
-        const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'none'
-        console.error(`Unhandled request error: ${requestId} ${error instanceof Error ? error.name : typeof error} code=${code}`)
+        const code = error instanceof Error && 'code' in error ? error.code : undefined
+        const category = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : 'unexpected'
+        console.error(JSON.stringify({ event: 'request-error', requestId, route: route?.path, method: route?.method, category }))
         sendJson(response, 500, { message: 'Internal server error', requestId })
       }
     }

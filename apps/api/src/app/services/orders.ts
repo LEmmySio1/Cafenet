@@ -7,7 +7,7 @@ import { writeAudit } from '../models/audit.js'
 import { shopBusinessDate } from '../models/restocks.js'
 import { lockBatches, lockIngredients, setBatchBalances } from '../models/inventory.js'
 import {
-  advanceOrder, getOrderDeductions, insertOrder, insertOrderLine, insertOrderPayment, insertOrderReturns,
+  advanceOrder, findCheckout, getOrderDeductions, insertOrder, insertOrderLine, insertOrderPayment, insertOrderReturns,
   lockOrder, lockShopForOrder, lockPayments, lockSellableVariants, markOrderCancelled, nextOrderNumber,
   orderRecipes, readOrderClock, refundOrderPayments, writeOrderStatus, writeOrderUsage, type Disposition, type OrderInput, type StockAllocation,
 } from '../models/orders.js'
@@ -19,14 +19,17 @@ export async function placeOrder(cashier: Cashier, input: OrderInput): Promise<{
   return withTransaction(async client => {
     const { shopId, userId } = cashier
     await lockShopForOrder(client, shopId)
-    await requireShopPermission(userId, shopId, 'pos.use', client)
-    const hash = input.checkoutKey && createHash('sha256').update(JSON.stringify(input)).digest('hex')
-    if (input.checkoutKey) {
-      const previous = (await client.query('SELECT order_id,order_number,checkout_hash FROM orders WHERE shop_id=$1 AND created_by_user_id=$2 AND checkout_key=$3',[shopId,userId,input.checkoutKey])).rows[0]
-      if (previous) {
-        if (previous.checkout_hash !== hash) throw new HttpError(409,'Checkout details changed. Check the original receipt.')
-        return { orderId: previous.order_id, orderNumber: previous.order_number, warnings: [] }
-      }
+    const role = await requireShopPermission(userId, shopId, 'pos.use', client)
+    const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+    const previous = await findCheckout(shopId, userId, input.checkoutKey, client)
+    if (previous) {
+      if (previous.checkoutHash !== hash) throw new HttpError(409, 'Checkout details changed. Check the original receipt.')
+      return { orderId: previous.orderId, orderNumber: previous.orderNumber, warnings: [] }
+    }
+    const discount = decimalUnits(input.discountAmount, 2)
+    if (discount > 0n) {
+      if (!canPerform(role, 'orders.discount')) throw new HttpError(403, 'Only an Owner or Manager can apply a discount.')
+      if (!input.discountReason) throw new HttpError(400, 'Enter a reason for the discount.')
     }
     const variantIds = [...new Set(input.lines.map(line => line.variantId))]
     const variants = await lockSellableVariants(client, shopId, variantIds)
@@ -55,7 +58,6 @@ export async function placeOrder(cashier: Cashier, input: OrderInput): Promise<{
       return { line, variant, recipe, total: formatDecimalUnits(total, 2) }
     })
 
-    const discount = decimalUnits(input.discountAmount, 2)
     if (subtotal > maxMoney || discount > subtotal) throw new HttpError(400, 'Order subtotal or discount is out of range.')
     const total = subtotal - discount
     const tendered = decimalUnits(input.payment.amountTendered, 2)
@@ -122,9 +124,9 @@ export async function placeOrder(cashier: Cashier, input: OrderInput): Promise<{
     await writeOrderStatus(client, shopId, orderId, userId, null, 'PLACED', null)
     await writeAudit(client, {
       ...cashier, action: 'CREATE_ORDER', tableName: 'orders', recordId: orderId, before: null,
-      after: { orderNumber, ...totals, paymentMethod: input.payment.method },
+      after: { orderNumber, ...totals, paymentMethod: input.payment.method, ...(discount > 0n ? { discountReason: input.discountReason } : {}) },
     })
-    if (input.checkoutKey) await client.query('UPDATE orders SET checkout_key=$2,checkout_hash=$3 WHERE order_id=$1',[orderId,input.checkoutKey,hash])
+    await client.query('UPDATE orders SET checkout_key=$2,checkout_hash=$3 WHERE order_id=$1',[orderId,input.checkoutKey,hash])
     return { orderId, orderNumber, warnings }
   })
 }

@@ -9,7 +9,7 @@ Scope: schema (migrations 001-024), apps/api/src/app/models/**, and the SQL in t
 - File: apps/api/src/database/migrations/001_initial.sql (refunds table, no cap); apps/api/src/app/models/orders.ts refundOrderPayments
 - Scenario: any code path (or manual SQL) that inserts a refund without first locking the payment and subtracting prior refunds can create refunds exceeding the captured payment, or refund a FAILED/PENDING payment. The current model function is correct (locks payments, inserts only the remainder), so there is no live exploit in the checked path.
 - Impact: refunds exceeding successful payments would be possible through any future or ad hoc writer.
-- Fix: migration 025 adds trigger `refunds_within_payment` (locks the payment row, requires status COMPLETED, requires cumulative refunds <= amount, SQLSTATE 23514). Applies to new/updated refunds only.
+- Fix: migration 028 (written as 025, renumbered when merged with develop) adds trigger `refunds_within_payment` (locks the payment row, requires status COMPLETED, requires cumulative refunds <= amount, SQLSTATE 23514). Applies to new/updated refunds only.
 - Status: FIXED (needs QA verification on a disposable DB)
 
 ### DB-02 Order number allocation could raise on non-numeric suffixes
@@ -25,7 +25,7 @@ Scope: schema (migrations 001-024), apps/api/src/app/models/**, and the SQL in t
 - File: schema (ingredient_batches, stock_movements, orders, order_items); services write both sides in one transaction
 - Scenario: a writer that updates quantity_remaining without a movement (or vice versa) silently drifts.
 - Impact: undetected inventory drift. Application paths reviewed (placeOrder, cancelOrder, recordWaste, adjustStock, expiry job, receiveRestock) all update both in one transaction and keep them equal.
-- Fix: migration 025 adds read-only views `batch_ledger_discrepancies` and `order_total_discrepancies` (expected empty) for QA/reconciliation. A blocking trigger was deliberately not added: existing integration tests insert orders and batches directly with no matching rows, and legacy data may already differ. 
+- Fix: migration 028 (written as 025, renumbered when merged with develop) adds read-only views `batch_ledger_discrepancies` and `order_total_discrepancies` (expected empty) for QA/reconciliation. A blocking trigger was deliberately not added: existing integration tests insert orders and batches directly with no matching rows, and legacy data may already differ. 
 - Status: FIXED (detection); enforcement NEEDS-DECISION
 
 ### DB-04 Receiving a delivery has no duplicate-submit protection
@@ -53,7 +53,7 @@ Scope: schema (migrations 001-024), apps/api/src/app/models/**, and the SQL in t
 ### DB-07 Report queries lacked supporting indexes
 - Severity: LOW
 - File: migrations; controllers/reports.ts filters orders by shop_id + served_at / cancelled_at
-- Fix: migration 025 adds partial indexes `orders_shop_served_at`, `orders_shop_cancelled_at`.
+- Fix: migration 028 (written as 025, renumbered when merged with develop) adds partial indexes `orders_shop_served_at`, `orders_shop_cancelled_at`.
 - Status: FIXED
 
 ## Verified OK (by reading)
@@ -67,7 +67,7 @@ Scope: schema (migrations 001-024), apps/api/src/app/models/**, and the SQL in t
 - Refund path (confirmRefund): lockOrder then lockPayments FOR UPDATE, inserts only remainder.
 
 ## Migration added
-- 025_refund_cap_and_ledger_views.sql (no existing row is rewritten; safe on populated databases).
+- 028_refund_cap_and_ledger_views.sql (created as 025; renumbered after develop added its own 025–027) (no existing row is rewritten; safe on populated databases).
 
 ## Checks
 - Run: `pnpm typecheck` (api and web) passed.

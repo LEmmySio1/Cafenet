@@ -35,7 +35,7 @@ test('order cancellation restores only eligible stock and records one refund and
       quantity: number, session: string, payment: { method: string; amountTendered: string; referenceNumber?: string } =
         { method: 'CASH', amountTendered: '20.00' },
     ) => request('POST', orders, {
-      lines: [{ variantId, quantity }], payment,
+      checkoutKey: randomUUID(), lines: [{ variantId, quantity }], payment,
     }, session).then(response => readTestRow(response, 201))
     const balances = async () => (await pool.query<{ quantity_remaining: string }>(
       'SELECT quantity_remaining FROM ingredient_batches WHERE shop_id = $1 ORDER BY expiry_date, batch_id', [shopId],

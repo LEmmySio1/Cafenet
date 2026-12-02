@@ -4,7 +4,7 @@ import { apiRequest } from './api'
 const restocksPath = (shopId: string) => `/shops/${encodeURIComponent(shopId)}/restocks`
 const requestsPath = (shopId: string) => `/shops/${encodeURIComponent(shopId)}/restock-requests`
 
-export const listRestocks = (shopId: string, signal: AbortSignal) => apiRequest<Restock[]>(restocksPath(shopId), { signal })
+export const listRestocks = (shopId: string, signal: AbortSignal, page: number) => apiRequest<Restock[]>(`${restocksPath(shopId)}?page=${page}`, { signal })
 export const listMyRestockRequests = (shopId: string, signal: AbortSignal) => apiRequest<RestockRequest[]>(requestsPath(shopId) + "?mine=true", { signal })
 export const listRestockRequests = (shopId: string, signal: AbortSignal) => apiRequest<RestockRequest[]>(requestsPath(shopId), { signal })
 

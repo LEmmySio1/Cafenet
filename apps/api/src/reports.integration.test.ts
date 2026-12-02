@@ -50,11 +50,22 @@ test('shop reports count served paid orders, subtract refunds, and never include
     const placed = await createSale(shopId, owner.userId, 'PLACED', dates.selected, true, { subtotal: '80.00', discount: '0.00' })
     const cancelled = await createSale(shopId, owner.userId, 'CANCELLED', dates.selected, true, { subtotal: '90.00', discount: '0.00' })
     const previous = await createSale(shopId, owner.userId, 'SERVED', dates.previous, true, { subtotal: '40.00', discount: '0.00' })
+    const foreignCancelled = await createSale(otherShopId, outsider.userId, 'CANCELLED', dates.selected, true, { subtotal: '99.00', discount: '0.00' })
     await createSale(otherShopId, outsider.userId, 'SERVED', dates.selected, true, { subtotal: '100.00', discount: '0.00' })
     await pool.query(
       'INSERT INTO refunds (shop_id, payment_id, processed_by_user_id, amount, reason) VALUES ($1, $2, $3, $4, $5)',
       [shopId, paid.paymentId, owner.userId, '3.00', randomUUID()],
     )
+    await pool.query(
+      `INSERT INTO refunds (shop_id, payment_id, processed_by_user_id, amount, reason, refunded_at)
+       SELECT p.shop_id, p.payment_id, p.received_by_user_id, r.amount, $5, (r.day + TIME '00:30') AT TIME ZONE s.timezone
+       FROM unnest($1::bigint[], $2::numeric[], $3::date[]) AS r(payment_id, amount, day)
+       JOIN payments p USING(payment_id) JOIN shops s USING(shop_id)
+       WHERE p.shop_id IN ($4, $6)`,
+      [[cancelled.paymentId, cancelled.paymentId, foreignCancelled.paymentId], ['10.00', '7.00', '12.00'],
+        [dates.selected, dates.previous, dates.selected], shopId, randomUUID(), otherShopId],
+    )
+    assert.deepEqual(await readTestRow(await request('GET', '/ready'), 200), { status: 'ready' })
     const drinkName = randomUUID()
     const sizeName = randomUUID()
     await pool.query(
@@ -112,14 +123,14 @@ test('shop reports count served paid orders, subtract refunds, and never include
     const sales = await readTestRow(await request('GET', `${reports}/sales?${range}`, undefined, ownerSession), 200)
     assert.deepEqual(sales.Summary, [{
       'Served orders': 1, 'Gross sales': '20.00', 'Order discounts': '2.00', Refunds: '3.00',
-      'Net sales': '15.00', 'Average order': '15.00', 'Cancelled orders': 1,
+      'Net sales': '15.00', 'Average order': '15.00', 'Cancelled orders': 1, 'Cancelled-order refunds': '10.00',
     }])
     assert.deepEqual(sales['Payment methods'], [{ Method: 'CASH', 'Net sales': '15.00' }])
     assert.deepEqual(sales.Cashiers, [{ Cashier: 'First Last', Orders: 1, 'Net sales': '15.00' }])
     const top = await readTestRow(await request('GET', `${reports}/best-sellers?${range}`, undefined, ownerSession), 200)
     const bestByQuantity = [
-      { Drink: drinkName, Size: sizeName, Quantity: '2', 'Item sales': '8.00' },
-      { Drink: premium, Size: sizeName, Quantity: '1', 'Item sales': '12.00' },
+      { Drink: drinkName, Size: sizeName, Quantity: '2', 'Gross item sales': '8.00' },
+      { Drink: premium, Size: sizeName, Quantity: '1', 'Gross item sales': '12.00' },
     ]
     assert.deepEqual(top['Best sellers'], bestByQuantity)
     const sorted = await readTestRow(await request('GET', `${reports}/best-sellers?${range}&sort=sales`, undefined, ownerSession), 200)

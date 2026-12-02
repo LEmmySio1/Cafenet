@@ -77,3 +77,20 @@ SEC-01 (login limiter capacity): when the tracked-email table is full, new-email
 - Cases in the plan not automated: GCash, input-validation matrices, status transition rules, concurrent refund via API, cancel above headroom (409), receipt contents, employee data scope. Only the existing suites cover those.
 - Session revocation on password change, login limiter 429 and hash-leak checks were not added as new tests. profile.integration.test.ts and staff.integration.test.ts cover some of this.
 - Test-plan coverage is partial, not exhaustive.
+
+## Post-merge with develop (PR #2, "Harden CafeNet checkout and inventory workflows")
+- **Migration renumbered.** develop added its own migrations 025–027. This branch's refund-cap migration is now `028_refund_cap_and_ledger_views.sql` and runs after them. It was only ever applied to disposable databases.
+- **Conflicts resolved:**
+  - `app.ts`: took develop's structured request-error log. It supersedes BE-01: it logs only a valid SQLSTATE category, never error messages.
+  - `README.md`: kept develop's expiry text and added the migration 028 note.
+  - `docs/roles-and-features.md`: kept the merged rows, including develop's new `orders.discount` and disposal-confirmation rows. Added develop's new routes to the route map: `GET /orders/checkouts/:checkoutKey` (`pos.use`), `PATCH /notifications/:id/disposal` (`inventory.adjust`) and the public `/ready`.
+  - `POSPage.tsx`: took develop's `usePendingOperation` checkout. The FE-01 fallback for non-secure contexts moved into that hook as `newOperationId()`. develop's hook called `crypto.randomUUID()` directly, which would have brought FE-01 back for checkout, waste, restock and adjustments.
+- **Findings that develop's code addresses.** These are covered by develop's own tests; this team did not re-verify them independently:
+  - BE-04: discounts now need `orders.discount` (Owner and Manager) and a reason.
+  - DB-04: delivery, waste and adjustment retry keys (migrations 025–026).
+  - DB-06: physical disposal confirmation (migration 027).
+- **Re-run on the merged tree**, on a new disposable PG18 instance:
+  - typecheck, web lint and build: PASS
+  - `pnpm test`: PASS 10/10
+  - test:integration: PASS 18/18, 0 fail
+- **Browser pass.** It was run before the merge. It did not cover develop's UI changes: pending-operation notices, disposal confirmation, discount reason.

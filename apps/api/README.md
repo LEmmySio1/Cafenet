@@ -15,7 +15,7 @@ See [root setup](../../README.md) and [API rules](AGENTS.md).
 | src/http | Shared transport helpers |
 | src/database | Pool, migrations and schema history |
 
-Feature folders are placeholders until needed. Shared transport/auth code already has an owner; do not duplicate it in app/middleware. Implemented endpoints: `GET /health`, `POST /auth/login`, `POST /auth/logout` and `GET /me` (account, platform-administrator flag, and active shop memberships with their permissions). `GET /me/profile` reads the signed-in account and `PATCH /me/profile` updates it. Changing email requires the current password. `POST /me/password` changes the password and revokes other sessions. These account changes write platform-level audit entries. `src/database/create-account.ts` is the operator command for first accounts; see the root README.
+Feature folders are placeholders until needed. Shared transport/auth code already has an owner; do not duplicate it in app/middleware. Implemented endpoints: `GET /health`, `GET /ready`, `POST /auth/login`, `POST /auth/logout` and `GET /me` (account and active shop memberships with their permissions). `GET /me/profile` reads the signed-in account and `PATCH /me/profile` updates it. Changing email requires the current password. `POST /me/password` changes the password and revokes other sessions. These account changes write platform-level audit entries. `src/database/create-account.ts` is the operator command for first accounts; see the root README.
 
 ## Staff and invitations
 
@@ -40,13 +40,13 @@ Shop menu managers write drinks, variants and recipes through `/shops/:shopId/dr
 
 ## POS placement and receipts
 
-`POST /shops/:shopId/orders` saves the order, its captured payment, status history and stock movements in one transaction. It reads prices and recipes from the database, checks non-expired stock, and consumes the earliest-expiring available batches first. Order numbers restart on each shop's business day. Money and stock amounts use decimal strings. Receipts are at `GET /shops/:shopId/orders/:orderId/receipt`. Employees may view receipts from the current business day and for orders they created. Owners and Managers can view all shop receipts.
+`POST /shops/:shopId/orders` requires a UUID v4 `checkoutKey` and saves the order, its captured payment, status history and stock movements in one transaction. It reads prices and recipes from the database, checks non-expired stock, and consumes the earliest-expiring available batches first. Order numbers restart on each shop's business day. Money and stock amounts use decimal strings. Receipts are at `GET /shops/:shopId/orders/:orderId/receipt`. Employees may view receipts from the current business day and for orders they created. Owners and Managers can view all shop receipts. Only those roles can apply a positive discount. Send `discountReason` with the checkout. The reason is recorded in the order audit entry. `GET /shops/:shopId/orders/checkouts/:checkoutKey` resolves a saved checkout for the signed-in cashier only. It returns the order ID and number without writing an order, recording a payment, or changing stock.
 
 Migration 005 adds cash received and change to payments and permits a zero-total charge for a free or fully discounted order. Existing payments keep their previous data. Cash receipts for those rows may have no recorded tendered/change.
 
 ## Receiving and restock requests
 
-`/shops/:shopId/restocks` records a delivery and lists its received batches. Each line creates a batch with its own expiry and a stock movement in the same transaction. The expiry date may be the shop's current day or later. `GET /shops/:shopId/ingredients/:ingredientId/batches` lists stock history for one ingredient and exposes costs to inventory managers.
+`/shops/:shopId/restocks` records a delivery and lists its received batches. GET returns 25 deliveries per page using `?page=1` by default. The POST requires a UUID v4 `operationId`. Reuse it with the same details if the result is uncertain. A replay returns the saved delivery without adding stock again. Each line creates a batch with its own expiry and a stock movement in the same transaction. The expiry date may be the shop's current day or later. `GET /shops/:shopId/ingredients/:ingredientId/batches` lists stock history for one ingredient and exposes costs to inventory managers.
 
 `/shops/:shopId/restock-requests` creates restock requests and lists the signed-in user's requests or the full queue for reviewers. A review approves or rejects a pending request without changing inventory. Receiving and requesting stock create notifications for their permitted recipients and write shop audit entries.
 
@@ -58,15 +58,19 @@ Owners and Managers can cancel before serving. Placed orders return safe unused 
 
 ## Stock movements
 
-`POST /shops/:shopId/waste` deducts usable stock in expiry order and records spillage or spoilage. `POST /shops/:shopId/adjustments` applies a signed correction to a specific batch with a reason. Stock balances, ledger entries and audit records commit together.
+`POST /shops/:shopId/waste` deducts usable stock in expiry order and records spillage or spoilage. Supply a UUID v4 `operationId` and reuse it for an unconfirmed retry. Identical retries return 204, and changed details with a previously committed ID return 409. Migration 025 stores operation identities alongside the existing stock transaction. `POST /shops/:shopId/adjustments` applies a signed correction to a specific batch with a reason and requires a UUID v4 `operationId`. A replay returns 204 without changing stock again. Both routes return 409 if a committed ID is reused with changed details. Stock balances, ledger entries and audit records commit together.
 
 `GET /shops/:shopId/ingredient-log` lists movements with ingredient, type and date filters. Employees can view the current shop day plus six preceding shop days. Inventory managers can view the full history.
 
 ## Stock alerts
 
-The API checks the configured active shop at startup and every 15 minutes or on demand with `POST /shops/:shopId/notifications/check` for inventory managers with adjustment permission. It uses each shop's timezone and expiry warning window. Expired stock is written off once, and an expiry alert remains open until the next scan confirms the write-off. This records inventory state and does not certify physical disposal.
+The API checks the configured active shop at startup and every 15 minutes or on demand with `POST /shops/:shopId/notifications/check` for inventory managers with adjustment permission. It uses each shop's timezone and expiry warning window. Expired stock is written off once. New expiry alerts remain open until an Owner or Manager confirms physical disposal with `PATCH /shops/:shopId/notifications/:notificationId/disposal`. Confirmation records an audit entry and does not deduct stock again. Previously resolved alerts retain their historical status.
 
-The inbox at `GET /shops/:shopId/notifications` returns alerts delivered to the signed-in membership and separate counts of open critical and warning alerts. Recipients mark individual alerts read with `PATCH /shops/:shopId/notifications/:notificationId/read`. Migration 009 prevents duplicate open stock alerts for the same condition.
+The inbox at `GET /shops/:shopId/notifications` returns 25 alerts per page delivered to the signed-in membership. Use `?page=2` for older alerts or `?unread=true` to filter the full inbox. It also returns separate counts of open critical and warning alerts. Recipients mark individual alerts read with `PATCH /shops/:shopId/notifications/:notificationId/read`. Migration 009 prevents duplicate open stock alerts for the same condition.
+
+## Sales reporting
+
+Sales Overview reports net sales for paid, served orders after their recorded refunds. The cancelled-order refund total is separate and uses the refund timestamp in the shop time zone.
 
 ## Single-shop release
 

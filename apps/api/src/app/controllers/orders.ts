@@ -5,16 +5,16 @@ import { decimalUnits } from '../../database/decimals.js'
 import { isDatabaseId } from '../../database/ids.js'
 import { HttpError } from '../../http/errors.js'
 import { readJson, sendJson } from '../../http/json.js'
-import { getOrderDeductions, getReceipt, listOrders, paymentMethods, readCancellationStatus, type OrderFilters, type OrderInput, type PaymentMethod } from '../models/orders.js'
+import { findCheckout, getOrderDeductions, getReceipt, listOrders, paymentMethods, readCancellationStatus, type OrderFilters, type OrderInput, type PaymentMethod } from '../models/orders.js'
 import { confirmRefund, cancelOrder, changeOrderStatus, placeOrder } from '../services/orders.js'
 import { readFields } from './accountInput.js'
-import { readDate, readDecimal, readPage, readText } from './validation.js'
+import { readDate, readDecimal, readOperationId, readPage, readText } from './validation.js'
 
 type Params = Readonly<Record<string, string>>
 
 function readOrder(value: unknown): OrderInput {
   // Existing client display prices cannot override catalog prices.
-  const body = readFields(value, ['checkoutKey', 'lines', 'discountAmount', 'payment', 'subtotal', 'taxAmount', 'total', 'totalAmount'])
+  const body = readFields(value, ['checkoutKey', 'lines', 'discountAmount', 'discountReason', 'payment', 'subtotal', 'taxAmount', 'total', 'totalAmount'])
   if (!Array.isArray(body.lines) || body.lines.length === 0 || body.lines.length > 100) {
     throw new HttpError(400, 'Add between 1 and 100 order lines.')
   }
@@ -32,9 +32,9 @@ function readOrder(value: unknown): OrderInput {
   if (!method) throw new HttpError(400, 'Choose a payment method.')
   const referenceNumber = readReference(method, payment.referenceNumber)
   const amountTendered = readDecimal(payment.amountTendered, 'Amount tendered', 10, 2)
-  const checkoutKey = body.checkoutKey
-  if (checkoutKey !== undefined && (typeof checkoutKey !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(checkoutKey))) throw new HttpError(400,'Invalid checkout identifier.')
-  return { ...(checkoutKey ? { checkoutKey } : {}), lines, discountAmount, payment: { method, amountTendered, referenceNumber } }
+  const checkoutKey = readOperationId(body.checkoutKey, 'checkout identifier')
+  const discountReason = readText(body.discountReason ?? null, 'Discount reason', 500, true)
+  return { checkoutKey, lines, discountAmount, payment: { method, amountTendered, referenceNumber }, ...(discountReason ? { discountReason } : {}) }
 }
 
 function readReference(method: PaymentMethod, value: unknown): string | null {
@@ -46,6 +46,15 @@ export async function postOrder(request: IncomingMessage, response: ServerRespon
   if (!principal) throw new HttpError(401, 'Authentication required')
   const shopId = await requireRouteShop(principal.userId, params, 'pos.use')
   sendJson(response, 201, await placeOrder({ shopId, userId: principal.userId }, readOrder(await readJson(request))))
+}
+
+export async function getCheckout(_request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {
+  if (!principal) throw new HttpError(401, 'Authentication required')
+  const shopId = await requireRouteShop(principal.userId, params, 'pos.use')
+  const checkoutKey = readOperationId(params.checkoutKey, 'checkout identifier')
+  const checkout = await findCheckout(shopId, principal.userId, checkoutKey)
+  if (!checkout) throw new HttpError(404, 'No saved checkout found yet. Check Orders before taking another payment.')
+  sendJson(response, 200, { orderId: checkout.orderId, orderNumber: checkout.orderNumber, warnings: [] })
 }
 
 export async function getOrderReceipt(_request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {

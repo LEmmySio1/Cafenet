@@ -3,7 +3,8 @@ import { withTransaction } from '../../database/transaction.js'
 import { configuredActiveShopId, expiredIngredientIds, findStockAlertCandidates, lockAlertScope, lockExpiredBatches } from '../models/expiry.js'
 import { lockIngredients, setBatchBalances } from '../models/inventory.js'
 import { addStockMovements } from '../models/movements.js'
-import { synchronizeStockAlerts } from '../models/notifications.js'
+import { writeAudit } from '../models/audit.js'
+import { resolveExpiredNotification, synchronizeStockAlerts } from '../models/notifications.js'
 
 export async function checkStockAlerts(shopId: string, userId?: string): Promise<void> {
   await withTransaction(async client => {
@@ -32,6 +33,19 @@ export async function checkStockAlerts(shopId: string, userId?: string): Promise
           : `${row.ingredientName} has no usable stock.`,
       })),
     ])
+  })
+}
+
+export async function confirmDisposal(shopId: string, userId: string, notificationId: string): Promise<boolean> {
+  return withTransaction(async client => {
+    await requireShopPermission(userId, shopId, 'inventory.adjust', client)
+    const confirmedAt = await resolveExpiredNotification(client, shopId, notificationId)
+    if (!confirmedAt) return false
+    await writeAudit(client, {
+      shopId, userId, action: 'CONFIRM_EXPIRY_DISPOSAL', tableName: 'notifications', recordId: notificationId,
+      before: null, after: { confirmedAt },
+    })
+    return true
   })
 }
 

@@ -8,7 +8,7 @@ import { listIngredients } from '../models/inventory.js'
 import { readIngredientBatches, readRestockRequests, readRestocks, type RequestInput, type RestockInput } from '../models/restocks.js'
 import { createRestockRequest, receiveRestock, reviewRestockRequest } from '../services/restocks.js'
 import { readFields } from './accountInput.js'
-import { readDate, readDecimal, readText } from './validation.js'
+import { readDate, readDecimal, readOperationId, readPage, readText } from './validation.js'
 
 type Params = Readonly<Record<string, string>>
 
@@ -52,8 +52,8 @@ function readReceivedAt(value: unknown): Date {
   return result
 }
 
-function readRestock(body: unknown): RestockInput {
-  const fields = readFields(body, ['supplierId', 'receivedAt', 'referenceNumber', 'notes', 'items'])
+function readRestock(body: unknown): RestockInput & { operationId: string } {
+  const fields = readFields(body, ['supplierId', 'receivedAt', 'referenceNumber', 'notes', 'items', 'operationId'])
   const supplierId = fields.supplierId ?? null
   if (supplierId !== null && (typeof supplierId !== 'string' || !isDatabaseId(supplierId))) throw new HttpError(400, 'Choose a supplier.')
   const items = readItems(fields.items).map(value => {
@@ -67,6 +67,7 @@ function readRestock(body: unknown): RestockInput {
     }
   })
   return {
+    operationId: readOperationId(fields.operationId, 'delivery identifier'),
     supplierId, items, receivedAt: readReceivedAt(fields.receivedAt),
     referenceNumber: optionalText(fields.referenceNumber, 'Reference number', 100),
     notes: optionalText(fields.notes, 'Notes', 2000),
@@ -86,9 +87,10 @@ function readRequest(body: unknown): RequestInput {
   return { notes: optionalText(fields.notes, 'Notes', 2000), items }
 }
 
-export async function getRestocks(_request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {
+export async function getRestocks(request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {
   const { shopId } = await access(principal, params, 'inventory.receive')
-  sendJson(response, 200, await readRestocks(shopId))
+  const page = readPage(new URL(request.url ?? '/', 'http://localhost').searchParams.get('page'), 1, 1_000_000)
+  sendJson(response, 200, await readRestocks(shopId, null, undefined, page))
 }
 
 export async function postRestock(request: IncomingMessage, response: ServerResponse, principal: Principal | null, params: Params): Promise<void> {

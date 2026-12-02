@@ -14,6 +14,25 @@ const { createApp } = await import('./app.js')
 const { readCredentials } = await import('./app/controllers/auth.js')
 const { canPerform, requireShopPermission, shopPermissions, shopRoles } = await import('./auth/shopPermissions.js')
 
+test('readiness stays unavailable during database connection failures without changing liveness', async context => {
+  const { pool } = await import('./database/database.js')
+  context.mock.method(pool, 'connect', async () => { throw new Error('private connection detail') })
+  const server = createServer(createApp())
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const base = `http://127.0.0.1:${address.port}`
+    const ready = await fetch(base + '/ready')
+    assert.equal(ready.status, 503)
+    assert.deepEqual(await ready.json(), { status: 'unavailable' })
+    assert.equal((await fetch(base + '/health')).status, 200)
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
 test('password hashes are salted and reject incorrect passwords and malformed hashes', async () => {
   const hash = await hashPassword('a-long-test-password')
   assert.notEqual(hash, await hashPassword('a-long-test-password'))
@@ -134,7 +153,7 @@ test('shop permission checks reject IDs outside the positive PostgreSQL bigint r
   }
 })
 test('shop roles grant features from the specification and never more', () => {
-  for (const permission of ['finance.view', 'refunds.approve', 'inventory.receive', 'inventory.adjust', 'staff.manageEmployees', 'audit.view', 'shop.settings'] as const)
+  for (const permission of ['finance.view', 'orders.discount', 'refunds.approve', 'inventory.receive', 'inventory.adjust', 'staff.manageEmployees', 'audit.view', 'shop.settings'] as const)
     assert.equal(canPerform('EMPLOYEE', permission), false)
   for (const permission of ['pos.use', 'inventory.recordWaste', 'restockRequests.create', 'attendance.own'] as const)
     assert.equal(canPerform('EMPLOYEE', permission), true)

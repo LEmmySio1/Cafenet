@@ -38,7 +38,7 @@ export async function synchronizeStockAlerts(client: PoolClient, shopId: string,
     ), resolved AS (
       UPDATE notifications n SET resolved_at = clock_timestamp()
       WHERE n.shop_id = $1 AND n.resolved_at IS NULL
-        AND n.type IN ('LOW_STOCK','OUT_OF_STOCK','EXPIRING','EXPIRED')
+        AND n.type IN ('LOW_STOCK','OUT_OF_STOCK','EXPIRING')
         AND NOT EXISTS (
           SELECT 1 FROM desired d WHERE d.type = n.type
             AND d.ingredient_id IS NOT DISTINCT FROM n.ingredient_id AND d.batch_id IS NOT DISTINCT FROM n.batch_id
@@ -54,17 +54,34 @@ export async function synchronizeStockAlerts(client: PoolClient, shopId: string,
   await assignRecipients(client, shopId, 'notifications.view', rows.map(row => row.id))
 }
 
-export async function notificationInbox(shopId: string, userId: string) {
+export async function notificationInbox(shopId: string, userId: string, page: number, unreadOnly: boolean) {
   const { rows } = await pool.query<{ notifications: object[]; criticalCount: number; warningCount: number }>(`
+    WITH inbox AS (
+      SELECT n.notification_id, n.type, n.title, n.message, n.created_at, n.resolved_at, n.disposal_confirmed_at, r.read_at
+      FROM notification_recipients r
+      JOIN notifications n ON n.shop_id = r.shop_id AND n.notification_id = r.notification_id
+      WHERE r.shop_id = $1 AND r.user_id = $2
+    ), page AS (
+      SELECT * FROM inbox WHERE NOT $4::boolean OR read_at IS NULL
+      ORDER BY created_at DESC, notification_id DESC LIMIT 25 OFFSET $3
+    )
     SELECT COUNT(*) FILTER (WHERE n.resolved_at IS NULL AND n.type IN ('EXPIRED','OUT_OF_STOCK'))::integer AS "criticalCount",
       COUNT(*) FILTER (WHERE n.resolved_at IS NULL AND n.type IN ('LOW_STOCK','EXPIRING'))::integer AS "warningCount",
-      COALESCE(jsonb_agg(jsonb_build_object('notificationId', n.notification_id::text, 'type', n.type, 'title', n.title,
-        'message', n.message, 'createdAt', n.created_at, 'resolvedAt', n.resolved_at, 'readAt', r.read_at)
-        ORDER BY n.created_at DESC, n.notification_id DESC), '[]'::jsonb) AS notifications
-    FROM notification_recipients r
-    JOIN notifications n ON n.shop_id = r.shop_id AND n.notification_id = r.notification_id
-    WHERE r.shop_id = $1 AND r.user_id = $2`, [shopId, userId])
+      (SELECT COALESCE(jsonb_agg(jsonb_build_object('notificationId', p.notification_id::text, 'type', p.type,
+        'title', p.title, 'message', p.message, 'createdAt', p.created_at, 'resolvedAt', p.resolved_at,
+        'readAt', p.read_at, 'disposalConfirmedAt', p.disposal_confirmed_at)
+        ORDER BY p.created_at DESC, p.notification_id DESC), '[]'::jsonb) FROM page p) AS notifications
+    FROM inbox n`, [shopId, userId, (page - 1) * 25, unreadOnly])
   return rows[0]!
+}
+
+export async function resolveExpiredNotification(client: PoolClient, shopId: string, id: string) {
+  const { rows } = await client.query<{ confirmedAt: Date }>(
+    `UPDATE notifications SET resolved_at = statement_timestamp(), disposal_confirmed_at = statement_timestamp()
+     WHERE shop_id = $1 AND notification_id = $2 AND type = 'EXPIRED' AND batch_id IS NOT NULL AND resolved_at IS NULL
+     RETURNING disposal_confirmed_at AS "confirmedAt"`, [shopId, id],
+  )
+  return rows[0]?.confirmedAt
 }
 
 export async function readNotification(shopId: string, userId: string, notificationId: string): Promise<boolean> {
