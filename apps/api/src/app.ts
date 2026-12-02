@@ -42,7 +42,9 @@ export function createApp(routeList: readonly Route[] = routes, identify = authe
         sendJson(response, error.status, { message: error.message, requestId })
       }
       else {
-        console.error(`Unhandled request error: ${requestId}`)
+        // Log only the error class and database code, never messages that may carry request data.
+        const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'none'
+        console.error(`Unhandled request error: ${requestId} ${error instanceof Error ? error.name : typeof error} code=${code}`)
         sendJson(response, 500, { message: 'Internal server error', requestId })
       }
     }

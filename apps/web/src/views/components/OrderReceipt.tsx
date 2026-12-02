@@ -31,7 +31,7 @@ export default function OrderReceipt({ shopId, orderId }: { shopId: string; orde
       <p>Status: {orderStatuses[receipt.status]}</p>
       {receipt.cancellationReason && <p>Cancellation reason: {receipt.cancellationReason}</p>}
       <table>
-        <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Total</th></tr></thead>
+        <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Price ({receipt.currency})</th><th scope="col">Total ({receipt.currency})</th></tr></thead>
         <tbody>{receipt.lines.map((line, index) => <tr key={index}><td>{line.drinkName} ({line.variantName}){line.notes && <small>{line.notes}</small>}</td><td>{line.quantity}</td><td>{line.unitPrice}</td><td>{line.lineTotal}</td></tr>)}</tbody>
       </table>
       <dl className="receipt-totals">
@@ -40,7 +40,7 @@ export default function OrderReceipt({ shopId, orderId }: { shopId: string; orde
         {Number(receipt.taxAmount) > 0 && <div><dt>Tax</dt><dd>{receipt.currency} {receipt.taxAmount}</dd></div>}
         <div><dt>Total</dt><dd>{receipt.currency} {receipt.totalAmount}</dd></div>
         {Number(receipt.refundedAmount) > 0 && <div><dt>Refund</dt><dd>{receipt.currency} {receipt.refundedAmount}</dd></div>}
-        <div><dt>Payment</dt><dd>{paymentMethods[receipt.paymentMethod]}</dd></div>
+        <div><dt>Payment</dt><dd>{receipt.paymentMethod ? paymentMethods[receipt.paymentMethod] : 'Not recorded'}</dd></div>
         {receipt.referenceNumber && <div><dt>Reference</dt><dd>{receipt.referenceNumber}</dd></div>}
         {receipt.amountTendered !== null && <div><dt>Amount tendered</dt><dd>{receipt.currency} {receipt.amountTendered}</dd></div>}
         {receipt.paymentMethod === 'CASH' && receipt.changeAmount !== null && <div><dt>Change</dt><dd>{receipt.currency} {receipt.changeAmount}</dd></div>}

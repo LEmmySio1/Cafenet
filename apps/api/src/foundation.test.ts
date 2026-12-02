@@ -158,3 +158,20 @@ test('migration checksums ignore line endings but still reject edits', () => {
   assert.equal(matchesChecksum(lf.replace('b (id', 'c (id'), recorded(lf)), false)
   assert.equal(matchesChecksum(lf + '\n', recorded(crlf)), false)
 })
+test('docs/roles-and-features.md matches the permission matrix in shopPermissions.ts', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const doc = await readFile(new URL('../../../docs/roles-and-features.md', import.meta.url), 'utf8')
+  const documented = new Map<string, readonly boolean[]>()
+  for (const line of doc.split(/\r?\n/)) {
+    const cells = line.split('|').map(cell => cell.trim())
+    const code = /^`([A-Za-z]+\.[A-Za-z]+)`$/.exec(cells[2] ?? '')?.[1]
+    if (code && cells.length >= 6) documented.set(code, [cells[3], cells[4], cells[5]].map(cell => cell === '✓'))
+  }
+  const active = new Set(shopRoles.flatMap(role => shopPermissions[role]))
+  for (const permission of active) {
+    const row = documented.get(permission)
+    assert.ok(row, `${permission} is missing from docs/roles-and-features.md`)
+    shopRoles.forEach((role, index) => assert.equal(row[index], canPerform(role, permission), `${permission} for ${role}`))
+  }
+  for (const code of documented.keys()) assert.ok(active.has(code as never), `${code} is documented but not granted to any role`)
+})

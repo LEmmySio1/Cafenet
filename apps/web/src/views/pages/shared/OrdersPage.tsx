@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import type { Membership } from '../../../models/auth'
 import { orderStatuses, type OrderFilters, type OrderList, type OrderStatus, type OrderSummary } from '../../../models/orders'
-import { ApiError, apiRequest } from '../../../services/api'
-import { listOrders, updateOrderStatus } from '../../../services/orders'
+import { ApiError } from '../../../services/api'
+import { confirmRefund, listOrders, updateOrderStatus } from '../../../services/orders'
 import CancelOrderDialog from '../../components/CancelOrderDialog'
 import ModalDialog from '../../components/ModalDialog'
 import OrderReceipt from '../../components/OrderReceipt'
@@ -105,6 +105,23 @@ export default function OrdersPage({ membership }: { membership?: Membership }) 
       if (!request.signal.aborted) setPending(null)
     }
   }
+  const refund = async (order: OrderSummary, reference: string) => {
+    if (action.current) return
+    const request = new AbortController()
+    action.current = request
+    setPending(order.orderId)
+    setNotice('')
+    setActionError('')
+    try {
+      await confirmRefund(shopId, order.orderId, reference, request.signal)
+      if (!request.signal.aborted) { setNotice(`Refund for order ${order.orderNumber} recorded.`); reload() }
+    } catch (caught) {
+      if (!request.signal.aborted) { setActionError(messages(caught)); reload() }
+    } finally {
+      action.current = null
+      if (!request.signal.aborted) setPending(null)
+    }
+  }
   const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -172,15 +189,11 @@ export default function OrdersPage({ membership }: { membership?: Membership }) 
           <tbody>{history.orders.map(order => <tr key={order.orderId}>
             <th scope="row">{order.orderNumber}<br /><time dateTime={order.createdAt}>{dateTime.format(new Date(order.createdAt))}</time></th>
             <td>{order.cashierName}</td><td><OrderLines order={order} /></td><td>{orderStatuses[order.status]}{order.refundDue && <p>Refund due</p>}
-              {order.refundDue && membership?.permissions.includes('refunds.approve') && <form onSubmit={async event=>{
+              {order.refundDue && membership?.permissions.includes('refunds.approve') && <form onSubmit={event => {
                 event.preventDefault()
-                const reference = String(new FormData(event.currentTarget).get('reference')??'').trim()
-                try {
-                  await apiRequest('/shops/'+shopId+'/orders/'+order.orderId+'/refund',{method:'POST',body:{reference}})
-                  setNotice('Refund recorded.'); reload()
-                } catch(error){setActionError(messages(error))}
-              }}><label>External refund reference (cash can be blank)<input name="reference" maxLength={100}/></label>
-              <button>Confirm money returned</button></form>}</td>
+                void refund(order, String(new FormData(event.currentTarget).get('reference') ?? '').trim())
+              }}><div className="field"><label htmlFor={`refund-ref-${order.orderId}`}>External refund reference (cash can be blank)</label><input id={`refund-ref-${order.orderId}`} name="reference" maxLength={100} disabled={pending !== null} /></div>
+              <button type="submit" className="button button-secondary" disabled={pending !== null}>{pending === order.orderId ? 'Saving…' : 'Confirm money returned'}</button></form>}</td>
             <td>{history.currency} {order.totalAmount}</td><td><button type="button" className="link-button" aria-label={`Receipt for ${order.orderNumber}`} onClick={() => setReceipt(order)}>View receipt</button></td>
           </tr>)}</tbody>
         </table>

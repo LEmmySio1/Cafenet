@@ -9,6 +9,16 @@ import OrderReceipt from '../../components/OrderReceipt'
 
 type CartLine = { variant: MenuVariant; drinkName: string; quantity: number; notes: string }
 
+// crypto.randomUUID needs a secure context; counters on a plain-HTTP LAN would otherwise never check out.
+function newCheckoutKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 function toCents(value: string): bigint | null {
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return null
   const [whole, decimal = ''] = value.split('.')
@@ -98,7 +108,7 @@ export default function POSPage({ membership }: { membership?: Membership }) {
         payment: { method, amountTendered: decimal(tenderedCents), referenceNumber: method === 'CASH' ? undefined : reference.trim() },
       }
       const signature = JSON.stringify(body)
-      if (retry.current?.signature !== signature) retry.current = {signature,key:crypto.randomUUID()}
+      if (retry.current?.signature !== signature) retry.current = {signature,key:newCheckoutKey()}
       const placed = await placeOrder(shopId,{...body,checkoutKey:retry.current.key},attempt.signal)
       retry.current = null
       if (attempt.signal.aborted) return

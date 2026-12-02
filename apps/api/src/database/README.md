@@ -19,5 +19,7 @@ After applying migrations to a disposable database, run `psql "$env:DATABASE_URL
 
 ## QA data and images
 
+Migration 025 adds the `refunds_within_payment` trigger, which rejects a refund above its captured payment (or on a payment that is not COMPLETED) with SQLSTATE 23514, and the read-only views `batch_ledger_discrepancies` and `order_total_discrepancies` (empty means consistent; safe to query on any database). It also adds the partial report indexes `orders_shop_served_at` and `orders_shop_cancelled_at`. It rewrites no existing rows.
+
 Migration 024 adds optional drink image paths only. Schema migrations never seed the PDF menu. The one-time external local QA fixture and image-export locations are documented in the [root QA guide](../../../../README.md#local-pdf-based-qa-data). Imports use the configured QA database, preserve existing accounts, and create stock balances and ledger records together. Do not copy synthetic prices, recipes or stock into real operations.
 
