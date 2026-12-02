@@ -12,22 +12,24 @@ Status: **Menu page** = a placeholder page is reachable from the workspace menu 
 
 | Feature | Permission | Owner | Manager | Employee | Source | Status |
 |---|---|:-:|:-:|:-:|---|---|
-| Take orders at the POS: sizes, notes, discounts, cash/GCash, receipts | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
-| Search order history | `orders.view` | ✓ | ✓ | ✓ | Study pp. 20–21 | Implemented |
+| Take orders at the POS: sizes, notes, cash/GCash, receipts; POS menu and the dashboard overview | `pos.use` | ✓ | ✓ | ✓ | Study pp. 10, 13; spec Orders | Implemented |
+| Apply a POS discount with a recorded reason | `orders.discount` | ✓ | ✓ | | Shop discount policy | Implemented |
+| Search order history and open receipts (employees see their own orders and today's orders; owners and managers see all) | `orders.view` | ✓ | ✓ | ✓ | Study pp. 20–21 | Implemented |
 | Prepare and mark orders served | `orders.prepare` | ✓ | ✓ | ✓ | Study p. 13 (barista) | Implemented |
 | Cancel orders with a reason | `orders.cancel` | ✓ | ✓ | | Study p. 10; spec cancellation | Implemented |
 | Approve refunds | `refunds.approve` | ✓ | ✓ | | Spec roles | Implemented |
 | Notifications (low stock, expiry, restock) | `notifications.view` | ✓ | ✓ | ✓ | Study p. 47 | Implemented |
-| View stock, batches and expiry | `inventory.view` | ✓ | ✓ | ✓ | Study p. 9 | Implemented |
+| Confirm physical disposal of expired batches | `inventory.adjust` | ✓ | ✓ | | Shop stock workflow | Implemented |
+| View stock, batches, expiry and the ingredient log (unit costs hidden without `inventory.manage`) | `inventory.view` | ✓ | ✓ | ✓ | Study p. 9 | Implemented |
 | Record waste, spillage and spoilage | `inventory.recordWaste` | ✓ | ✓ | ✓ | Study p. 39; spec R-08 | Implemented |
 | Request a restock | `restockRequests.create` | ✓ | ✓ | ✓ | Study p. 15 | Implemented |
 | Review restock requests | `restockRequests.review` | ✓ | ✓ | | Study pp. 15, 22 | Implemented |
 | Receive deliveries into dated batches; restock history | `inventory.receive` | ✓ | ✓ | | Study pp. 22–23; spec R-08 | Implemented |
-| Ingredients, units and reorder levels; ingredient logs | `inventory.manage` | ✓ | ✓ | | Study p. 9 | Implemented |
-| Controlled stock adjustments | `inventory.adjust` | ✓ | ✓ | | Spec R-08 | Implemented |
+| Create and edit ingredients, units and reorder levels; see unit costs | `inventory.manage` | ✓ | ✓ | | Study p. 9 | Implemented |
+| Controlled stock adjustments; run the stock alert check | `inventory.adjust` | ✓ | ✓ | | Spec R-08 | Implemented |
 | Suppliers | `suppliers.manage` | ✓ | ✓ | | Study p. 22 | Implemented |
 | Drinks, sizes and recipes | `menu.manage` | ✓ | ✓ | | Study p. 44 | Implemented |
-| Sales overview, best sellers, employee sales summary | `finance.view` | ✓ | ✓ | | Study p. 46 | Implemented |
+| Sales overview, best sellers, cashier sales summary, dashboard trend | `finance.view` | ✓ | ✓ | | Study p. 46 | Implemented |
 | Clock in and out; own attendance | `attendance.own` | ✓ | ✓ | ✓ | Study pp. 12, 24 | Implemented |
 | Own schedule | `schedule.own` | ✓ | ✓ | ✓ | Study p. 12 | Implemented |
 | Staff attendance and corrections | `attendance.manage` | ✓ | ✓ | | Study p. 25 | Implemented |
@@ -39,6 +41,40 @@ Status: **Menu page** = a placeholder page is reachable from the workspace menu 
 | Transfer ownership | `ownership.transfer` | ✓ | | | Spec ownership | Implemented |
 
 Managers and owners see management pages instead of the employee versions of restock requests, attendance and schedule. All signed-in roles can update their own profile, change their password and sign out. Changing email or password requires the current password. Changing the password keeps the current session and revokes the others.
+
+## API route to permission map
+
+Every shop-scoped handler calls `requireShopPermission` (directly or through `requireRouteShop`) with the permission below; write services re-check it inside their transaction. Non-members and other shops get 404, members without the permission get 403, no or expired session gets 401. Reviewed in [security review](reviews/security.md).
+
+| Routes (under `/shops/:shopId`) | Permission |
+|---|---|
+| `GET /menu`, `POST /orders`, `GET /orders/checkouts/:checkoutKey`, `GET /reports/dashboard` | `pos.use`; a discount on `POST /orders` also needs `orders.discount` (checked in the service) |
+| `GET /orders`, `GET /orders/:id/receipt` | `orders.view` |
+| `PATCH /orders/:id/status` | `orders.prepare` |
+| `GET /orders/:id/cancellation`, `POST /orders/:id/cancel` | `orders.cancel` |
+| `POST /orders/:id/refund` | `refunds.approve` |
+| `GET /ingredients`, `GET /ingredients/:id/batches`, `GET /ingredient-log` | `inventory.view` |
+| `POST/PATCH/DELETE /ingredients` | `inventory.manage` |
+| `GET/POST /restocks` | `inventory.receive` |
+| `POST /waste` | `inventory.recordWaste` |
+| `POST /adjustments`, `POST /notifications/check` | `inventory.adjust` |
+| `GET/POST /restock-requests` | `restockRequests.create` |
+| `PATCH /restock-requests/:id` | `restockRequests.review` |
+| `GET/POST/PATCH/DELETE /suppliers` | `suppliers.manage` |
+| `/drinks`, variants and recipe writes | `menu.manage` |
+| `GET /notifications`, `PATCH /notifications/:id/read` | `notifications.view` |
+| `PATCH /notifications/:id/disposal` | `inventory.adjust` |
+| `GET /reports/sales`, `GET /reports/best-sellers` | `finance.view` |
+| `GET /reports/audit` | `audit.view` |
+| `/members`, `/invitations` | `staff.manageEmployees`; inviting, listing or changing managers also needs `staff.manageManagers` |
+| `/settings` | `shop.settings` |
+| `POST /ownership-transfer` | `ownership.transfer` |
+| `/workforce/attendance`, `correct-attendance` | `attendance.manage` |
+| `/workforce/my-attendance`, `clock-in`, `clock-out` | `attendance.own` |
+| `/workforce/schedules`, `assign-shift` | `schedules.manage` |
+| `/workforce/my-schedule` | `schedule.own` |
+
+Outside the shop scope: `/health`, `/ready`, `/auth/login`, `/invitations/:token` (preview and accept) are public; `/auth/logout`, `/me`, `/me/profile`, `/me/password` and `/units` need only a session and act on the caller's own account or on shared reference data.
 
 ## Manual staff checks
 

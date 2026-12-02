@@ -68,7 +68,7 @@ export const getReport: Route['handle'] = async (request,response,principal,para
   }
   if(kind==='best-sellers') {
     const result=await pool.query(period+sales+` SELECT i.drink_name_snapshot AS "Drink",i.variant_name_snapshot AS "Size",
-      sum(i.quantity) AS "Quantity",sum(i.line_total) AS "Item sales" FROM order_items i JOIN totals t USING(order_id)
+      sum(i.quantity) AS "Quantity",sum(i.line_total) AS "Gross item sales" FROM order_items i JOIN totals t USING(order_id)
       WHERE i.shop_id=$1 GROUP BY i.variant_id,i.drink_name_snapshot,i.variant_name_snapshot
       ORDER BY CASE WHEN $4='sales' THEN sum(i.line_total) ELSE sum(i.quantity) END DESC,
         sum(i.line_total) DESC,i.drink_name_snapshot,i.variant_name_snapshot`,[...values,query.get('sort')??'quantity'])
@@ -78,7 +78,11 @@ export const getReport: Route['handle'] = async (request,response,principal,para
     (SELECT row_to_json(summary) FROM (SELECT count(*) AS "Served orders",coalesce(sum(o.subtotal),0)::text AS "Gross sales",
       coalesce(sum(o.discount_amount),0)::text AS "Order discounts",coalesce(sum(t.refunded),0)::text AS "Refunds",
       coalesce(sum(t.net),0)::text AS "Net sales",coalesce(round(avg(t.net),2),0)::text AS "Average order",
-      (SELECT count(*) FROM orders,bounds WHERE shop_id=$1 AND status='CANCELLED' AND cancelled_at>=start AND cancelled_at<finish) AS "Cancelled orders"
+      (SELECT count(*) FROM orders,bounds WHERE shop_id=$1 AND status='CANCELLED' AND cancelled_at>=start AND cancelled_at<finish) AS "Cancelled orders",
+      (SELECT coalesce(sum(r.amount),0.00)::text
+       FROM refunds r JOIN payments p USING(shop_id,payment_id) JOIN orders cancelled USING(shop_id,order_id),bounds
+       WHERE r.shop_id=$1 AND p.status='COMPLETED' AND cancelled.status='CANCELLED'
+         AND r.refunded_at>=start AND r.refunded_at<finish) AS "Cancelled-order refunds"
       FROM totals t JOIN orders o USING(order_id)) summary) AS summary,
     (SELECT json_agg(m) FROM (SELECT payment_method AS "Method",sum(amount-refunded)::text AS "Net sales" FROM receipts GROUP BY payment_method ORDER BY payment_method) m) AS methods,
     (SELECT json_agg(c) FROM (SELECT concat_ws(' ',u.first_name,u.last_name) AS "Cashier",count(*) AS "Orders",sum(t.net)::text AS "Net sales"

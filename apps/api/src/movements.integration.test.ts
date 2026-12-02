@@ -25,8 +25,9 @@ test('waste consumes only usable FEFO stock and adjustments stay within original
       [shopId, earliest.batchId],
     )
     const shop = `/shops/${shopId}`
-    const waste = { ingredientId, quantity: '2.500', type: 'SPILLAGE', reason: randomUUID() }
-    const adjust = { batchId: last.batchId, quantityChange: '0.500', reason: randomUUID() }
+    const wasteDetails = { ingredientId, quantity: '2.500', type: 'SPILLAGE', reason: randomUUID() }
+    const waste = { ...wasteDetails, operationId: randomUUID() }
+    const adjust = { operationId: randomUUID(), batchId: last.batchId, quantityChange: '0.500', reason: randomUUID() }
     const balances = async () => (await pool.query<{ quantity_remaining: string }>(
       'SELECT quantity_remaining FROM ingredient_batches WHERE shop_id = $1 ORDER BY expiry_date, batch_id', [shopId],
     )).rows.map(row => row.quantity_remaining)
@@ -36,15 +37,23 @@ test('waste consumes only usable FEFO stock and adjustments stay within original
     assert.equal((await request('POST', `${shop}/waste`, { ...waste, quantity: '5.001' }, employeeSession)).status, 409)
     assert.deepEqual(await balances(), ['20.000', '2.000', '3.000'])
     assert.equal((await pool.query("SELECT 1 FROM stock_movements WHERE shop_id = $1 AND movement_type <> 'RESTOCK'", [shopId])).rowCount, 0)
-    assert.equal((await request('POST', `${shop}/waste`, waste, employeeSession)).status, 204)
+    assert.equal((await request('POST', `${shop}/waste`, wasteDetails, employeeSession)).status, 400)
+    const replays = await Promise.all([
+      request('POST', `${shop}/waste`, waste, employeeSession),
+      request('POST', `${shop}/waste`, waste, employeeSession),
+    ])
+    assert.deepEqual(replays.map(response => response.status), [204, 204])
+    assert.equal((await request('POST', `${shop}/waste`, { ...waste, quantity: '1.000' }, employeeSession)).status, 409)
     assert.deepEqual(await balances(), ['20.000', '0.000', '2.500'])
 
     assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, batchId: foreign.batchId }, ownerSession)).status, 404)
     assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, quantityChange: '0.501' }, ownerSession)).status, 409)
     assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, quantityChange: '-2.501' }, ownerSession)).status, 409)
-    assert.equal((await request('POST', `${shop}/adjustments`, adjust, ownerSession)).status, 204)
-    assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, batchId: expired.batchId, quantityChange: '-20.000' }, ownerSession)).status, 204)
-    assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, batchId: expired.batchId }, ownerSession)).status, 409)
+    const adjustments = await Promise.all([adjust, adjust].map(body => request('POST', `${shop}/adjustments`, body, ownerSession)))
+    assert.deepEqual(adjustments.map(response => response.status), [204, 204])
+    assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, quantityChange: '-0.100' }, ownerSession)).status, 409)
+    assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, operationId: randomUUID(), batchId: expired.batchId, quantityChange: '-20.000' }, ownerSession)).status, 204)
+    assert.equal((await request('POST', `${shop}/adjustments`, { ...adjust, operationId: randomUUID(), batchId: expired.batchId }, ownerSession)).status, 409)
     assert.deepEqual(await balances(), ['0.000', '0.000', '3.000'])
 
     const recorded = await pool.query(

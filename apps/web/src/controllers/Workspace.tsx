@@ -6,9 +6,14 @@ import { accountRoutes, allowedRoutes, shopRoutes } from './workspaceNavigation'
 
 const readSlug = () => /^#\/app\/([a-z-]+)$/.exec(window.location.hash)?.[1] ?? 'dashboard'
 
-type Props = { account: Account; onSignOut: () => void; onProfileSaved: (profile: Profile) => void }
+type Props = {
+  account: Account
+  onSignOut: () => void
+  onProfileSaved: (profile: Profile) => void
+  onShopNameSaved: (shopId: string, shopName: string) => void
+}
 
-export default function Workspace({ account, onSignOut, onProfileSaved }: Props) {
+export default function Workspace({ account, onSignOut, onProfileSaved, onShopNameSaved }: Props) {
   const [slug, setSlug] = useState(readSlug)
   useEffect(() => {
     const update = () => setSlug(readSlug())
@@ -38,7 +43,7 @@ export default function Workspace({ account, onSignOut, onProfileSaved }: Props)
       <a href="#/app/notifications" className="text-link">{alerts.criticalCount} critical · {alerts.warningCount} warning stock alerts</a>
     </aside> : undefined}>
     {Page
-      ? <Page onProfileSaved={onProfileSaved} membership={active ? membership : undefined} currentUserId={account.user.id} notifications={notifications} />
+      ? <Page onProfileSaved={onProfileSaved} onShopNameSaved={onShopNameSaved} membership={active ? membership : undefined} currentUserId={account.user.id} notifications={notifications} />
       : active
         ? <section><h1>Page not available</h1><p>This page is outside your workspace permissions.</p><a className="button" href="#/app">Go to dashboard</a></section>
         : <section><h1>Shop access unavailable</h1><p>Ask an owner or manager about access to the shop.</p></section>}

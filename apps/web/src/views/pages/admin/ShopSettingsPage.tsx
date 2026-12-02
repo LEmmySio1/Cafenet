@@ -3,8 +3,10 @@ import type { Membership } from '../../../models/auth'
 import { apiRequest } from '../../../services/api'
 
 const labels={name:'Shop name',description:'Description',contact_email:'Contact email',phone:'Phone',address:'Address',timezone:'Time zone',currency:'Currency',expiry_warning_days:'Expiry warning (0–365 days)',order_delay_minutes:'Order delay (1–1440 minutes)'}
-type Settings=Record<keyof typeof labels,string|null>
-export default function ShopSettingsPage({membership}:{membership?:Membership}) {
+type Settings = Record<Exclude<keyof typeof labels, 'name'>, string | null> & { name: string }
+type Props = { membership?: Membership; onShopNameSaved?: (shopId: string, shopName: string) => void }
+
+export default function ShopSettingsPage({ membership, onShopNameSaved }: Props) {
   const [settings,setSettings]=useState<Settings|null>(null)
   const [message,setMessage]=useState('')
   const [error,setError]=useState('')
@@ -18,12 +20,17 @@ export default function ShopSettingsPage({membership}:{membership?:Membership}) 
   },[path])
   async function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if(!path||busy)return
+    if (!path || !membership || busy) return
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      setSettings(await apiRequest<Settings>(path,{method:'PUT',body:Object.fromEntries(new FormData(event.currentTarget))}))
+      const updated = await apiRequest<Settings>(path, {
+        method: 'PUT',
+        body: Object.fromEntries(new FormData(event.currentTarget)),
+      })
+      setSettings(updated)
+      onShopNameSaved?.(membership.shopId, updated.name)
       setMessage('Shop settings saved.')
     } catch(e){setError(e instanceof Error ? e.message : 'Could not save shop settings. Try again.')} finally{setBusy(false)}
   }

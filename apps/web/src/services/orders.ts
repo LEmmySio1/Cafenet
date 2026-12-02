@@ -25,6 +25,14 @@ export function cancelOrder(shopId: string, orderId: string, reason: string, ret
 export function placeOrder(shopId: string, body: OrderInput, signal: AbortSignal) {
   return apiRequest<PlacedOrder>(orderPath(shopId), { method: 'POST', body, signal })
 }
+export function recoverCheckout(shopId: string, checkoutKey: string, signal: AbortSignal) {
+  return apiRequest<PlacedOrder>(`${orderPath(shopId)}/checkouts/${encodeURIComponent(checkoutKey)}`, { signal })
+}
+
 export function getReceipt(shopId: string, orderId: string, signal: AbortSignal) {
   return apiRequest<Receipt>(`${orderDetailPath(shopId, orderId)}/receipt`, { signal })
+}
+
+export function confirmRefund(shopId: string, orderId: string, reference: string, signal: AbortSignal) {
+  return apiRequest<void>(`${orderDetailPath(shopId, orderId)}/refund`, { method: 'POST', body: { reference }, signal })
 }

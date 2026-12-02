@@ -14,6 +14,25 @@ const { createApp } = await import('./app.js')
 const { readCredentials } = await import('./app/controllers/auth.js')
 const { canPerform, requireShopPermission, shopPermissions, shopRoles } = await import('./auth/shopPermissions.js')
 
+test('readiness stays unavailable during database connection failures without changing liveness', async context => {
+  const { pool } = await import('./database/database.js')
+  context.mock.method(pool, 'connect', async () => { throw new Error('private connection detail') })
+  const server = createServer(createApp())
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const base = `http://127.0.0.1:${address.port}`
+    const ready = await fetch(base + '/ready')
+    assert.equal(ready.status, 503)
+    assert.deepEqual(await ready.json(), { status: 'unavailable' })
+    assert.equal((await fetch(base + '/health')).status, 200)
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
 test('password hashes are salted and reject incorrect passwords and malformed hashes', async () => {
   const hash = await hashPassword('a-long-test-password')
   assert.notEqual(hash, await hashPassword('a-long-test-password'))
@@ -134,7 +153,7 @@ test('shop permission checks reject IDs outside the positive PostgreSQL bigint r
   }
 })
 test('shop roles grant features from the specification and never more', () => {
-  for (const permission of ['finance.view', 'refunds.approve', 'inventory.receive', 'inventory.adjust', 'staff.manageEmployees', 'audit.view', 'shop.settings'] as const)
+  for (const permission of ['finance.view', 'orders.discount', 'refunds.approve', 'inventory.receive', 'inventory.adjust', 'staff.manageEmployees', 'audit.view', 'shop.settings'] as const)
     assert.equal(canPerform('EMPLOYEE', permission), false)
   for (const permission of ['pos.use', 'inventory.recordWaste', 'restockRequests.create', 'attendance.own'] as const)
     assert.equal(canPerform('EMPLOYEE', permission), true)
@@ -157,4 +176,21 @@ test('migration checksums ignore line endings but still reject edits', () => {
     for (const ledger of [recorded(lf), recorded(crlf)]) assert.equal(matchesChecksum(source, ledger), true)
   assert.equal(matchesChecksum(lf.replace('b (id', 'c (id'), recorded(lf)), false)
   assert.equal(matchesChecksum(lf + '\n', recorded(crlf)), false)
+})
+test('docs/roles-and-features.md matches the permission matrix in shopPermissions.ts', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const doc = await readFile(new URL('../../../docs/roles-and-features.md', import.meta.url), 'utf8')
+  const documented = new Map<string, readonly boolean[]>()
+  for (const line of doc.split(/\r?\n/)) {
+    const cells = line.split('|').map(cell => cell.trim())
+    const code = /^`([A-Za-z]+\.[A-Za-z]+)`$/.exec(cells[2] ?? '')?.[1]
+    if (code && cells.length >= 6) documented.set(code, [cells[3], cells[4], cells[5]].map(cell => cell === '✓'))
+  }
+  const active = new Set(shopRoles.flatMap(role => shopPermissions[role]))
+  for (const permission of active) {
+    const row = documented.get(permission)
+    assert.ok(row, `${permission} is missing from docs/roles-and-features.md`)
+    shopRoles.forEach((role, index) => assert.equal(row[index], canPerform(role, permission), `${permission} for ${role}`))
+  }
+  for (const code of documented.keys()) assert.ok(active.has(code as never), `${code} is documented but not granted to any role`)
 })

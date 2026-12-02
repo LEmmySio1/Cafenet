@@ -25,12 +25,15 @@ export async function shopBusinessDate(client: PoolClient, shopId: string): Prom
   return rows[0]!.today
 }
 
-export async function readRestocks(shopId: string, id: string | null = null, db: PoolClient | typeof pool = pool): Promise<Restock[]> {
+export async function readRestocks(shopId: string, id: string | null = null, db: PoolClient | typeof pool = pool, page = 1): Promise<Restock[]> {
   const { rows } = await db.query<Restock>(
     `SELECT r.restock_id::text AS "restockId", r.supplier_id::text AS "supplierId", s.name AS "supplierName",
        r.received_at AS "receivedAt", CONCAT_WS(' ', u.first_name, u.last_name) AS "receivedByName",
        r.reference_number AS "referenceNumber", r.notes, COALESCE(items.list, '[]'::jsonb) AS items
-     FROM restocks r JOIN users u ON u.user_id = r.received_by_user_id
+     FROM (
+       SELECT * FROM restocks WHERE shop_id = $1 AND ($2::bigint IS NULL OR restock_id = $2)
+       ORDER BY received_at DESC, restock_id DESC LIMIT 25 OFFSET $3
+     ) r JOIN users u ON u.user_id = r.received_by_user_id
      LEFT JOIN suppliers s ON s.shop_id = r.shop_id AND s.supplier_id = r.supplier_id
      LEFT JOIN LATERAL (
        SELECT jsonb_agg(jsonb_build_object('ingredientId', i.ingredient_id::text, 'ingredientName', i.name,
@@ -42,8 +45,7 @@ export async function readRestocks(shopId: string, id: string | null = null, db:
        JOIN ingredient_batches b ON b.shop_id = ri.shop_id AND b.restock_item_id = ri.restock_item_id
        WHERE ri.shop_id = r.shop_id AND ri.restock_id = r.restock_id
      ) items ON TRUE
-     WHERE r.shop_id = $1 AND ($2::bigint IS NULL OR r.restock_id = $2)
-     ORDER BY r.received_at DESC, r.restock_id DESC`, [shopId, id])
+     ORDER BY r.received_at DESC, r.restock_id DESC`, [shopId, id, (page - 1) * 25])
   return rows
 }
 

@@ -31,6 +31,13 @@ export function readDate(value: unknown, label: string): string {
   return value
 }
 
+export function readOperationId(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value)) {
+    throw new HttpError(400, `Enter a valid ${label}.`)
+  }
+  return value
+}
+
 export function readPage(value: string | null, fallback: number, max: number): number {
   if (value === null) return fallback
   if (!/^[1-9]\d{0,6}$/.test(value) || Number(value) > max) throw new HttpError(400, 'Invalid pagination.')

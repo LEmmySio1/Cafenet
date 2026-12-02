@@ -60,6 +60,13 @@ export default function App() {
   const updateAccount = ({ firstName, lastName, email }: Profile) => {
     setAccount(current => current && { ...current, user: { ...current.user, firstName, lastName, email } })
   }
+  const updateShopName = (shopId: string, shopName: string) => {
+    setAccount(current => current && {
+      ...current,
+      memberships: current.memberships.map(membership =>
+        membership.shopId === shopId ? { ...membership, shopName } : membership),
+    })
+  }
   const refreshAccount = async (signal: AbortSignal) => {
     const updated = await getAccount(signal)
     if (!signal.aborted) setAccount(updated)
@@ -68,7 +75,7 @@ export default function App() {
   if (invitationToken) return <main className="page-enter" key="invitation">
     <AcceptInvitationPage key={invitationToken} token={invitationToken} account={account} onSignOut={leave} refreshAccount={refreshAccount} />
   </main>
-  if (account) return <Workspace account={account} onSignOut={leave} onProfileSaved={updateAccount} />
+  if (account) return <Workspace account={account} onSignOut={leave} onProfileSaved={updateAccount} onShopNameSaved={updateShopName} />
   if (home) return <HomePage />
   return <main className="page-enter" key="sign-in"><LoginPage onSignedIn={signedIn} notice={notice} /></main>
 }

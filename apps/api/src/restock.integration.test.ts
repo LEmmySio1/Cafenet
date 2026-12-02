@@ -31,7 +31,7 @@ test('restock receipt and request reviews preserve batch, stock, and notificatio
     const stock = (expiryDate: string, quantityReceived: string) => ({
       ingredientId: item.ingredientId, expiryDate, quantityReceived, unitCost: '1.2345',
     })
-    const received = { receivedAt: new Date().toISOString(), supplierId: supplier.supplierId, referenceNumber: randomUUID() }
+    const received = { operationId: randomUUID(), receivedAt: new Date().toISOString(), supplierId: supplier.supplierId, referenceNumber: randomUUID() }
     const original = { ...received, items: [stock(dates.today, '2.125')] }
     assert.equal((await request('POST', restocks, original, employeeSession)).status, 403)
     assert.equal((await request('POST', restocks, { ...received, items: [stock(dates.yesterday, '2.125')] }, reviewerSession)).status, 400)
@@ -48,9 +48,12 @@ test('restock receipt and request reviews preserve batch, stock, and notificatio
     )
     assert.deepEqual((await counts()).rows, [{ restocks: 0, items: 0, batches: 0, movements: 0, balance: null }])
 
-    const first = await readTestRow(await request('POST', restocks, original, reviewerSession), 201)
+    const [first, replay] = await Promise.all([original, original].map(body =>
+      request('POST', restocks, body, reviewerSession).then(response => readTestRow(response, 201))))
+    assert.equal(replay.restockId, first.restockId)
+    assert.equal((await request('POST', restocks, { ...original, notes: 'Changed' }, reviewerSession)).status, 409)
     const second = await readTestRow(await request('POST', restocks, {
-      ...received, referenceNumber: randomUUID(), items: [{ ...stock(dates.later, '3.375'), batchCode: randomUUID() }],
+      ...received, operationId: randomUUID(), referenceNumber: randomUUID(), items: [{ ...stock(dates.later, '3.375'), batchCode: randomUUID() }],
     }, reviewerSession), 201)
     assert.notEqual(first.restockId, second.restockId)
     assert.equal(first.supplierName, supplier.name)
@@ -130,5 +133,14 @@ test('restock receipt and request reviews preserve batch, stock, and notificatio
       { action: 'CREATE_RESTOCK_REQUEST', user_id: reviewer.userId, shop_id: shopId },
       { action: 'REVIEW_RESTOCK_REQUEST', user_id: reviewer.userId, shop_id: shopId },
     ])
+    assert.equal((await request('GET', restocks + '?page=0', undefined, reviewerSession)).status, 400)
+    // Same timestamp exercises the secondary ID sort and keeps both real receipts on the older page.
+    await pool.query(`
+      INSERT INTO restocks (shop_id, received_by_user_id, received_at)
+      SELECT $1, $2, $3 FROM generate_series(1,25)`, [shopId, reviewer.userId, received.receivedAt])
+    const newest = await readTestRows(await request('GET', restocks, undefined, reviewerSession))
+    const older = await readTestRows(await request('GET', restocks + '?page=2', undefined, reviewerSession))
+    assert.equal(newest.length, 25)
+    assert.deepEqual(older.map(entry => entry.restockId), [second.restockId, first.restockId])
   })
 })
